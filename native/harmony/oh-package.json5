@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "ai-npc-harmony",
+  "version": "1.0.0",
+  "description": "Native HarmonyOS client for the AI-NPC web service",
+  "dependencies": {},
+  "devDependencies": {}
+}

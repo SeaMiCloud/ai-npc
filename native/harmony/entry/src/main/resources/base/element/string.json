@@ -1,0 +1,13 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "AI-NPC"
+    },
+    {
+      "name": "module_desc",
+      "value": "Connect to your AI-NPC service"
+    }
+  ]
+}
+

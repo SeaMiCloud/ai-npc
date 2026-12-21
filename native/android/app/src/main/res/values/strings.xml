@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI-NPC</string>
+    <string name="connection_error">Could not open AI-NPC. Check your connection and try again.</string>
+    <string name="retry">Retry</string>
+</resources>
+

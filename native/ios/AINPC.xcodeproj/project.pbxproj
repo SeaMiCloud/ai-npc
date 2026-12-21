@@ -1,0 +1,36 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		C011EC700000000000000001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600;}; buildConfigurationList = C011EC700000000000000020; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, "zh-Hans", Base); mainGroup = C011EC700000000000000003; productRefGroup = C011EC700000000000000005; projectDirPath = ""; projectRoot = ""; targets = (C011EC700000000000000002);};
+		C011EC700000000000000002 = {isa = PBXNativeTarget; buildConfigurationList = C011EC700000000000000023; buildPhases = (C011EC700000000000000010, C011EC700000000000000011, C011EC700000000000000012); buildRules = (); dependencies = (); name = AINPC; productName = AINPC; productReference = C011EC700000000000000006; productType = "com.apple.product-type.application";};
+		C011EC700000000000000003 = {isa = PBXGroup; children = (C011EC700000000000000004, C011EC700000000000000005); sourceTree = "<group>";};
+		C011EC700000000000000004 = {isa = PBXGroup; children = (C011EC700000000000000007, C011EC700000000000000008, C011EC700000000000000009, C011EC70000000000000000A, C011EC70000000000000000B); path = AINPC; sourceTree = "<group>";};
+		C011EC700000000000000005 = {isa = PBXGroup; children = (C011EC700000000000000006); name = Products; sourceTree = "<group>";};
+		C011EC700000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AINPC.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		C011EC700000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AINPCApp.swift; sourceTree = "<group>";};
+		C011EC700000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceView.swift; sourceTree = "<group>";};
+		C011EC700000000000000009 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
+		C011EC70000000000000000A = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";};
+		C011EC70000000000000000B = {isa = PBXVariantGroup; children = (C011EC70000000000000000C, C011EC70000000000000000D); name = Localizable.strings; sourceTree = "<group>";};
+		C011EC70000000000000000C = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>";};
+		C011EC70000000000000000D = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>";};
+		C011EC700000000000000010 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C011EC700000000000000013, C011EC700000000000000014); runOnlyForDeploymentPostprocessing = 0;};
+		C011EC700000000000000011 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		C011EC700000000000000012 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C011EC700000000000000015, C011EC700000000000000016); runOnlyForDeploymentPostprocessing = 0;};
+		C011EC700000000000000013 = {isa = PBXBuildFile; fileRef = C011EC700000000000000007;};
+		C011EC700000000000000014 = {isa = PBXBuildFile; fileRef = C011EC700000000000000008;};
+		C011EC700000000000000015 = {isa = PBXBuildFile; fileRef = C011EC700000000000000009;};
+		C011EC700000000000000016 = {isa = PBXBuildFile; fileRef = C011EC70000000000000000B;};
+		C011EC700000000000000020 = {isa = XCConfigurationList; buildConfigurations = (C011EC700000000000000021, C011EC700000000000000022); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		C011EC700000000000000021 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone";}; name = Debug;};
+		C011EC700000000000000022 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O";}; name = Release;};
+		C011EC700000000000000023 = {isa = XCConfigurationList; buildConfigurations = (C011EC700000000000000024, C011EC700000000000000025); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		C011EC700000000000000024 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1000001; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = AINPC/Info.plist; MARKETING_VERSION = 1.0.1; PRODUCT_BUNDLE_IDENTIFIER = com.ailever.ainpc; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Debug;};
+		C011EC700000000000000025 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1000001; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = AINPC/Info.plist; MARKETING_VERSION = 1.0.1; PRODUCT_BUNDLE_IDENTIFIER = com.ailever.ainpc; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; TARGETED_DEVICE_FAMILY = 1;}; name = Release;};
+	};
+	rootObject = C011EC700000000000000001;
+}
+
