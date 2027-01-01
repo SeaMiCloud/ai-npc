@@ -35,21 +35,44 @@ func (a *Agent) ReadExternalSessionActivity(ctx context.Context, id string) (cor
 		Data []sharedTurn `json:"data"`
 	}
 	if err := conn.request("thread/turns/list", map[string]any{
-		// The summary view omits command and edit items on current servers.
-		"threadId": id, "limit": sharedActivityLimit, "sortDirection": "desc", "itemsView": "full",
-	}, &recent); err != nil && ctx.Err() == nil {
-		// Older servers may only expose turns on thread/read.
-		if legacy, legacyErr := readSharedThread(conn, id, true); legacyErr == nil {
-			if n := len(legacy.Turns); n > sharedActivityLimit {
-				legacy.Turns = legacy.Turns[n-sharedActivityLimit:]
-			}
-			recent.Data = legacy.Turns
-			slices.Reverse(recent.Data)
-		}
+		"threadId": id, "limit": sharedActivityLimit, "sortDirection": "desc", "itemsView": "summary", "deferImages": true,
+	}, &recent); err != nil {
+		return result, nil
+	}
+	if len(recent.Data) > 0 && recent.Data[0].Status == "inProgress" {
+		result.Busy = true
 	}
 	for i, turn := range recent.Data {
 		if i >= sharedActivityLimit {
 			break
+		}
+		// Summary turns omit tool items. Defer large outputs and images,
+		// retaining only the fields used for the activity counters.
+		if turn.ID != "" && !slices.ContainsFunc(turn.Items, func(item sharedItem) bool { return item.Type == "commandExecution" || item.Type == "fileChange" }) {
+			var items []sharedItem
+			params := map[string]any{"threadId": id, "turnId": turn.ID, "limit": 32, "sortDirection": "desc", "deferImages": true, "deferOutput": map[string]bool{"commandExecution": true, "mcpToolCall": true}}
+			for page := 0; page < 4; page++ {
+				var result struct {
+					Data []struct {
+						Item sharedItem `json:"item"`
+					} `json:"data"`
+					Next string `json:"nextCursor"`
+				}
+				if err := conn.request("thread/items/list", params, &result); err != nil {
+					break
+				}
+				for _, entry := range result.Data {
+					items = append(items, entry.Item)
+				}
+				if result.Next == "" || params["cursor"] == result.Next {
+					break
+				}
+				params["cursor"] = result.Next
+			}
+			if len(items) > 0 {
+				slices.Reverse(items)
+				turn.Items = items
+			}
 		}
 		if activity, ok := summarizeSharedTurn(turn); ok {
 			result.Activity = append(result.Activity, activity)

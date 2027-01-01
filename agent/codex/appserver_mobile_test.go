@@ -46,6 +46,14 @@ func TestSharedMobileActivityAndModelChoice(t *testing.T) {
 			case "thread/read", "thread/resume":
 				result = map[string]any{"thread": map[string]any{"id": req.Params["threadId"], "cwd": "C:/repo", "modelProvider": "fixture-provider", "status": map[string]any{"type": "active"}}}
 			case "thread/turns/list":
+				if req.Params["threadId"] == otherID {
+					if req.Params["cursor"] == nil {
+						result = json.RawMessage(`{"data":[{"id":"t2","status":"completed","items":[{"type":"agentMessage","text":"new"}]}],"nextCursor":"older"}`)
+					} else {
+						result = json.RawMessage(`{"data":[{"id":"t1","status":"completed","items":[{"type":"agentMessage","text":"old"}]}],"nextCursor":"older"}`)
+					}
+					break
+				}
 				result = json.RawMessage(`{"data":[{"id":"fixture-turn","status":"inProgress","items":[
 					{"type":"commandExecution","status":"inProgress","command":"PRIVATE_COMMAND"},
 					{"type":"reasoning","text":"PRIVATE_REASONING","content":["PRIVATE_REASONING_CONTENT"],"summary":["**Checking the layout**\nPRIVATE_SUMMARY_BODY"]},
@@ -67,6 +75,13 @@ func TestSharedMobileActivityAndModelChoice(t *testing.T) {
 	defer server.Close()
 	ctx := context.Background()
 	a := &Agent{appServerDynamic: true, appServerConnectURL: "ws" + strings.TrimPrefix(server.URL, "http")}
+	history, err := a.ReadExternalSession(ctx, otherID, true)
+	if err != nil || len(history.History) != 2 || history.History[0].Content != "old" || history.History[1].Content != "new" {
+		t.Fatalf("paged history: %+v %v", history, err)
+	}
+	if meta, newer, older := <-requests, <-requests, <-requests; meta.Params["includeTurns"] != false || newer.Params["itemsView"] != "summary" || older.Params["cursor"] != "older" {
+		t.Fatal("unexpected history requests")
+	}
 	active, err := a.ReadExternalSessionActivity(ctx, threadID)
 	if err != nil || !active.Busy || len(active.Activity) != 1 || active.Activity[0].Running != 1 || active.Activity[0].Files != 1 || active.Activity[0].Searches != 1 || active.Activity[0].Headline != "Checking the layout" {
 		t.Fatalf("unexpected activity: %+v, %v", active, err)
@@ -74,7 +89,7 @@ func TestSharedMobileActivityAndModelChoice(t *testing.T) {
 	if payload, _ := json.Marshal(active); strings.Contains(string(payload), "PRIVATE_") {
 		t.Fatal("activity response included private tool or reasoning details")
 	}
-	if first, second := <-requests, <-requests; first.Method != "thread/read" || second.Method != "thread/turns/list" || second.Params["itemsView"] != "full" {
+	if first, second := <-requests, <-requests; first.Method != "thread/read" || second.Method != "thread/turns/list" || second.Params["itemsView"] != "summary" || second.Params["deferImages"] != true {
 		t.Fatalf("activity did not use observer-only reads: %v %v", first.Method, second.Method)
 	}
 	if err := a.SetExternalModel(ctx, threadID, core.ExternalModelChoice{Model: "fixture-model", Effort: "unsupported"}); err == nil {

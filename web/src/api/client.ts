@@ -1,5 +1,7 @@
-const API_BASE = '/api/v1';
+import { gatewayBase } from '@/gateway';
+const API_BASE = gatewayBase + '/api/v1';
 
+export const isLocalSession = (token:string) => token.startsWith('npc-local-');
 type UnauthorizedHandler = () => void;
 
 class ApiClient {
@@ -30,16 +32,50 @@ class ApiClient {
       const qs = new URLSearchParams(params).toString();
       if (qs) url += `?${qs}`;
     }
-    const res = await fetch(url, {
-      method,
-      headers: this.headers(),
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    for (let attempt = 0; ; attempt++) {
+      const controller = method === 'GET' ? new AbortController() : undefined;
+      const timeout = controller ? setTimeout(() => controller.abort(), 25000) : undefined;
+      try {
+        const sentToken = this.token;
+        return await this.readResponse<T>(await fetch(url, {
+          method,
+          headers: this.headers(),
+          body: body ? JSON.stringify(body) : undefined,
+          signal: controller?.signal,
+        }), sentToken);
+      } catch (error) {
+        const retry = error instanceof ApiError ? [502,503,504].includes(error.status)
+          : error instanceof TypeError || controller?.signal.aborted;
+        if (method !== 'GET' || attempt || !retry) throw error;
+        await new Promise(resolve => setTimeout(resolve, 650));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+  }
+
+  private checkAuth(res: Response, sentToken: string) {
     if (res.status === 401 && this.onUnauthorized) {
-      this.onUnauthorized();
+      // Do not clear a newer login when an earlier request finishes late.
+      if (sentToken && sentToken === this.token &&
+          (!isLocalSession(sentToken) || res.headers.get('X-AI-NPC-Auth') === 'invalid')) {
+        this.onUnauthorized();
+      }
       throw new ApiError('Unauthorized', 401);
     }
-    const json = await res.json();
+  }
+
+  private async readResponse<T>(res: Response, sentToken: string): Promise<T> {
+    this.checkAuth(res, sentToken);
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      const status = res.ok ? 502 : res.status;
+      throw new ApiError(`HTTP ${status} · ${res.statusText && !res.ok ? res.statusText : 'Invalid API response'}`, status);
+    }
+    if (!json || typeof json !== 'object') throw new ApiError('Invalid API response', 502);
     if (!json.ok) {
       throw new ApiError(json.error || 'Unknown error', res.status);
     }
@@ -56,11 +92,9 @@ class ApiClient {
   async raw(path: string): Promise<string> {
     const h: HeadersInit = {};
     if (this.token) h['Authorization'] = `Bearer ${this.token}`;
+    const sentToken = this.token;
     const res = await fetch(`${API_BASE}${path}`, { headers: h });
-    if (res.status === 401 && this.onUnauthorized) {
-      this.onUnauthorized();
-      throw new ApiError('Unauthorized', 401);
-    }
+    this.checkAuth(res, sentToken);
     if (!res.ok) throw new ApiError(res.statusText, res.status);
     return res.text();
   }

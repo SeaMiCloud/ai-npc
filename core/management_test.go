@@ -57,9 +57,11 @@ func testManagementServer(t *testing.T, token string) (*ManagementServer, *httpt
 	mux.HandleFunc(prefix+"/reload", mgmt.wrap(mgmt.handleReload))
 	mux.HandleFunc(prefix+"/config", mgmt.wrap(mgmt.handleConfig))
 	mux.HandleFunc(prefix+"/settings", mgmt.wrap(mgmt.handleGlobalSettings))
+	mux.HandleFunc(prefix+"/bridge/ticket", mgmt.wrap(mgmt.issueBridgeTicket))
 	mux.HandleFunc(prefix+"/agents", mgmt.wrap(mgmt.handleAgents))
 	mux.HandleFunc(prefix+"/projects", mgmt.wrap(mgmt.handleProjects))
 	mux.HandleFunc(prefix+"/projects/", mgmt.wrap(mgmt.handleProjectRoutes))
+	mux.HandleFunc(prefix+"/recent-sessions", mgmt.wrap(mgmt.handleRecentSessions))
 	mux.HandleFunc(prefix+"/cron", mgmt.wrap(mgmt.handleCron))
 	mux.HandleFunc(prefix+"/cron/", mgmt.wrap(mgmt.handleCronByID))
 	mux.HandleFunc(prefix+"/providers", mgmt.wrap(mgmt.handleGlobalProviders))
@@ -243,7 +245,7 @@ func TestMgmt_Status(t *testing.T) {
 	}
 }
 
-func TestMgmt_StatusIncludesBridgeToken(t *testing.T) {
+func TestMgmt_StatusRedactsBridgeToken(t *testing.T) {
 	mgmt, ts, _ := testManagementServer(t, "tok")
 	mgmt.SetBridgeServer(NewBridgeServer(9810, "bridge-secret", "/bridge/ws", nil))
 
@@ -266,8 +268,29 @@ func TestMgmt_StatusIncludesBridgeToken(t *testing.T) {
 	if !data.Bridge.Enabled {
 		t.Fatal("expected bridge to be enabled")
 	}
-	if data.Bridge.Token != "bridge-secret" {
-		t.Fatalf("expected bridge token, got %q", data.Bridge.Token)
+	if data.Bridge.Token != "" {
+		t.Fatal("unexpected bridge secret in status")
+	}
+}
+
+func TestMgmt_BridgeTicketScopedAndSingleUse(t *testing.T) {
+	m, ts, _ := testManagementServer(t, "tok")
+	bs := NewBridgeServer(9810, "secret", "/bridge/ws", nil)
+	m.SetBridgeServer(bs)
+	resp := mgmtPost(t, ts.URL+"/api/v1/bridge/ticket", "tok", nil)
+	var data struct{ Ticket string }
+	if !resp.OK || json.Unmarshal(resp.Data, &data) != nil || data.Ticket == "" {
+		t.Fatalf("ticket issuance failed: %s", resp.Error)
+	}
+	req := httptest.NewRequest("GET", ts.URL+"/bridge/ws?ticket="+data.Ticket, nil)
+	other := req.Clone(req.Context())
+	other.Host = "other.test"
+	if bs.authorizeSocket(other) || !bs.authorizeSocket(req) || bs.authorizeSocket(req) {
+		t.Fatal("host binding or single use failed")
+	}
+	bs.tickets[req.Host+"/"+data.Ticket] = time.Now().Add(-time.Second)
+	if bs.authorizeSocket(req) {
+		t.Fatal("expired ticket")
 	}
 }
 

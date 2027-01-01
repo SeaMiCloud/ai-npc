@@ -168,7 +168,7 @@ func (m *ManagementServer) handleExternalSessionCreate(w http.ResponseWriter, r 
 		mgmtError(w, http.StatusBadGateway, "The external runtime did not return the new session")
 		return
 	}
-	m.bindExternalSession(w, project, e, thread, true)
+	m.bindExternalSession(w, r, project, e, thread, true)
 }
 
 func (m *ManagementServer) handleExternalSessions(w http.ResponseWriter, r *http.Request, project string, e *Engine, threadID string) {
@@ -201,7 +201,7 @@ func (m *ManagementServer) handleExternalSessions(w http.ResponseWriter, r *http
 		if page.Sessions == nil {
 			page.Sessions = []ExternalSession{}
 		}
-		mgmtJSON(w, http.StatusOK, page)
+		sessionJSON(w, r, page)
 		return
 	}
 	threadID, interrupt := strings.CutSuffix(threadID, "/interrupt")
@@ -246,13 +246,13 @@ func (m *ManagementServer) handleExternalSessions(w http.ResponseWriter, r *http
 		return
 	}
 	if r.Method == http.MethodGet {
-		mgmtJSON(w, http.StatusOK, thread)
+		sessionJSON(w, r, thread)
 		return
 	}
-	m.bindExternalSession(w, project, e, thread, false)
+	m.bindExternalSession(w, r, project, e, thread, false)
 }
 
-func (m *ManagementServer) bindExternalSession(w http.ResponseWriter, project string, e *Engine, thread ExternalSession, draft bool) {
+func (m *ManagementServer) bindExternalSession(w http.ResponseWriter, r *http.Request, project string, e *Engine, thread ExternalSession, draft bool) {
 	// A stable key per project and thread keeps concurrent turns and approvals isolated.
 	key := fmt.Sprintf("bridge:web-admin:%s:external-%x", project, sha256.Sum256([]byte(thread.ID)))
 	projectID := ""
@@ -261,7 +261,7 @@ func (m *ManagementServer) bindExternalSession(w http.ResponseWriter, project st
 	}
 	session := e.sessions.switchToAgentSession(key, thread.ID, e.agent.Name(), thread.Name, draft, projectID)
 	// Render the remote history directly. The local session continues to track messages sent through ai-npc.
-	mgmtJSON(w, http.StatusOK, map[string]any{"session_id": session.ID, "session_key": key, "thread": thread})
+	sessionJSON(w, r, map[string]any{"session_id": session.ID, "session_key": key, "thread": thread})
 }
 
 func handleExternalModelOptions(w http.ResponseWriter, r *http.Request, e *Engine, threadID string) {

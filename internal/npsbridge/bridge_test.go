@@ -80,10 +80,11 @@ func TestEmbeddedNPCForwardsLocalHTTP(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			states := make(chan string, 8)
+			traffic := new(Traffic)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				Run(ctx, listener.Addr().String(), "fixture-key", transport, port, func(state, reason string) {
+				traffic.Run(ctx, listener.Addr().String(), "fixture-key", transport, port, func(state, reason string) {
 					states <- state
 				})
 			}()
@@ -138,6 +139,9 @@ func TestEmbeddedNPCForwardsLocalHTTP(t *testing.T) {
 				}
 			}
 
+			if received, sent := traffic.Totals(); received == 0 || sent < uint64(3*len(payload)) {
+				t.Fatalf("incorrect application traffic: %d received, %d sent", received, sent)
+			}
 			for _, host := range []string{"127.0.0.1:1", "1"} {
 				stream, err := remote.tunnel.NewConn()
 				if err != nil {

@@ -32,6 +32,7 @@ func init() {
 //   - "plan":     --mode plan (read-only analysis)
 //   - "ask":      --mode ask (Q&A style, read-only)
 type Agent struct {
+	desktopDisabled  bool
 	instructionsFile string
 	workDir          string
 	model            string
@@ -60,7 +61,9 @@ func New(opts map[string]any) (core.Agent, error) {
 		return nil, fmt.Errorf("cursor: %q CLI not found in PATH, install with: npm i -g @anthropic-ai/cursor-agent (or from Cursor IDE settings)", cmd)
 	}
 
+	desktop, _ := opts["desktop_sessions"].(bool)
 	return &Agent{
+		desktopDisabled:  opts["desktop_sessions"] != nil && !desktop,
 		instructionsFile: instructionsFile,
 		workDir:          workDir,
 		model:            model,
@@ -510,27 +513,18 @@ type sessionMeta struct {
 	RootBlobID string
 }
 
-// readSessionMeta reads the meta table from store.db without importing database/sql.
-// The meta value at key "0" is already a hex-encoded JSON string in the TEXT column,
-// so we read it directly (no extra hex() wrapping) and decode once.
+// Read the CLI store in-process so the desktop service needs no sqlite3 executable.
 func readSessionMeta(dbPath string) sessionMeta {
-	sqliteBin, err := exec.LookPath("sqlite3")
+	db, err := openCursorDB(dbPath)
 	if err != nil {
 		return sessionMeta{}
 	}
-
-	out, err := exec.Command(sqliteBin, dbPath,
-		"SELECT value FROM meta WHERE key='0' LIMIT 1;",
-	).Output()
-	if err != nil {
+	defer func() { _ = db.Close() }()
+	var hexStr string
+	if db.QueryRow("SELECT value FROM meta WHERE key='0' LIMIT 1").Scan(&hexStr) != nil {
 		return sessionMeta{}
 	}
-
-	hexStr := strings.TrimSpace(string(out))
-	if hexStr == "" {
-		return sessionMeta{}
-	}
-
+	hexStr = strings.TrimSpace(hexStr)
 	decoded, err := hex.DecodeString(hexStr)
 	if err != nil {
 		// Fallback: value might be raw JSON (not hex-encoded) in some versions
@@ -625,31 +619,16 @@ func countSessionMessages(dbPath, rootBlobID string) (int, string) {
 	if rootBlobID == "" {
 		return 0, ""
 	}
-	sqliteBin, err := exec.LookPath("sqlite3")
+	db, err := openCursorDB(dbPath)
 	if err != nil {
 		return 0, ""
 	}
-
-	// Read root blob header (first ~8KB is enough for counting refs)
-	out, err := exec.Command(sqliteBin, dbPath,
-		fmt.Sprintf("SELECT hex(substr(data,1,8192)) FROM blobs WHERE id='%s' LIMIT 1;", rootBlobID),
-	).Output()
-	if err != nil {
+	defer func() { _ = db.Close() }()
+	var rootBytes []byte
+	if db.QueryRow("SELECT substr(data,1,8192) FROM blobs WHERE id=? LIMIT 1", rootBlobID).Scan(&rootBytes) != nil {
 		return 0, ""
 	}
-	rootHex := strings.TrimSpace(string(out))
-	rootBytes, err := hex.DecodeString(rootHex)
-	if err != nil || len(rootBytes) == 0 {
-		return 0, ""
-	}
-
-	// Count field-1 entries (0x0a 0x20 + 32-byte hash)
-	var childIDs []string
-	i := 0
-	for i+33 < len(rootBytes) && rootBytes[i] == 0x0a && rootBytes[i+1] == 0x20 {
-		childIDs = append(childIDs, hex.EncodeToString(rootBytes[i+2:i+34]))
-		i += 34
-	}
+	childIDs := cursorChildBlobIDs(rootBytes)
 	if len(childIDs) == 0 {
 		return 0, ""
 	}
@@ -663,38 +642,11 @@ func countSessionMessages(dbPath, rootBlobID string) (int, string) {
 		limit = 80
 	}
 
-	// Build a single query to read multiple children
-	var ids []string
-	for _, cid := range childIDs[:limit] {
-		ids = append(ids, "'"+cid+"'")
-	}
-	query := fmt.Sprintf(
-		"SELECT id, data FROM blobs WHERE id IN (%s);",
-		strings.Join(ids, ","),
-	)
-	blobOut, err := exec.Command(sqliteBin, "-separator", "|", dbPath, query).Output()
+	blobMap, err := readCursorBlobs(dbPath, childIDs[:limit])
 	if err != nil {
-		// Fallback: estimate from child count minus 1 (system message)
-		if len(childIDs) > 1 {
-			return len(childIDs) - 1, ""
-		}
-		return 0, ""
+		return len(childIDs) - 1, ""
 	}
-
 	roleCount := make(map[string]int)
-	blobMap := make(map[string][]byte)
-	for _, line := range strings.Split(string(blobOut), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		parts := strings.SplitN(line, "|", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		blobMap[parts[0]] = []byte(parts[1])
-	}
-
 	for _, cid := range childIDs[:limit] {
 		raw, ok := blobMap[cid]
 		if !ok || len(raw) == 0 {
@@ -728,9 +680,7 @@ func countSessionMessages(dbPath, rootBlobID string) (int, string) {
 const cursorHistoryReadBatch = 40
 
 func readCursorSessionHistory(dbPath, rootBlobID string, limit int) ([]core.HistoryEntry, error) {
-	if _, err := exec.LookPath("sqlite3"); err != nil {
-		return nil, fmt.Errorf("cursor: sqlite3 not found: %w", err)
-	}
+
 	if !isCursorBlobID(rootBlobID) {
 		return nil, fmt.Errorf("cursor: invalid root blob id")
 	}
@@ -872,37 +822,34 @@ func readCursorBlob(dbPath, id string) ([]byte, error) {
 }
 
 func readCursorBlobs(dbPath string, ids []string) (map[string][]byte, error) {
-	sqliteBin, err := exec.LookPath("sqlite3")
-	if err != nil {
-		return nil, fmt.Errorf("cursor: sqlite3 not found: %w", err)
+	blobs := make(map[string][]byte, len(ids))
+	if len(ids) == 0 {
+		return blobs, nil
 	}
-	quoted := make([]string, 0, len(ids))
-	for _, id := range ids {
+	db, err := openCursorDB(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = db.Close() }()
+	args := make([]any, len(ids))
+	for i, id := range ids {
 		if !isCursorBlobID(id) {
 			return nil, fmt.Errorf("cursor: invalid blob id")
 		}
-		quoted = append(quoted, "'"+id+"'")
+		args[i] = id
 	}
-	query := fmt.Sprintf("SELECT id || '|' || hex(data) FROM blobs WHERE id IN (%s);", strings.Join(quoted, ","))
-	out, err := exec.Command(sqliteBin, dbPath, query).Output()
+	rows, err := db.Query("SELECT id,data FROM blobs WHERE id IN (?"+strings.Repeat(",?", len(ids)-1)+")", args...)
 	if err != nil {
-		return nil, fmt.Errorf("cursor: read blobs: %w", err)
+		return nil, err
 	}
-	blobs := make(map[string][]byte, len(ids))
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var data []byte
+		if err := rows.Scan(&id, &data); err != nil {
+			return nil, err
 		}
-		id, hexData, ok := strings.Cut(line, "|")
-		if !ok {
-			continue
-		}
-		raw, err := hex.DecodeString(hexData)
-		if err != nil {
-			continue
-		}
-		blobs[strings.ToLower(id)] = raw
+		blobs[strings.ToLower(id)] = data
 	}
-	return blobs, nil
+	return blobs, rows.Err()
 }

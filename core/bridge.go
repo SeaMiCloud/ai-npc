@@ -25,6 +25,8 @@ import (
 // A single instance is created globally; each project engine receives a
 // lightweight BridgePlatform handle that delegates to this server.
 type BridgeServer struct {
+	ticketMu    sync.Mutex
+	tickets     map[string]time.Time
 	listenHost  string
 	port        int
 	token       string
@@ -814,7 +816,7 @@ func (bs *BridgeServer) checkOrigin(r *http.Request) bool {
 }
 
 func (bs *BridgeServer) handleWS(w http.ResponseWriter, r *http.Request) {
-	if !bs.authenticate(r) {
+	if !bs.authorizeSocket(r) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}

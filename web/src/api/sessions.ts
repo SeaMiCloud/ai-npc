@@ -7,6 +7,11 @@ export interface LastMessage {
 }
 
 export interface Session {
+  desktop_project?: string;
+  desktop_source?: string;
+  status_unknown?: boolean;
+  can_resume?: boolean;
+  prompts_only?: boolean;
   id: string;
   session_key: string;
   name: string;
@@ -33,7 +38,9 @@ export interface SessionDetail extends Session {
 }
 
 export const listSessions = (project: string) =>
-  api.get<{ sessions: Session[]; active_keys: Record<string, string> }>(`/projects/${project}/sessions`);
+  api.get<{ sessions: Session[]; partial?: boolean; active_keys: Record<string, string> }>(`/projects/${encodeURIComponent(project)}/sessions`);
+export const resumeDesktopSession = (project: string, id: string) =>
+  api.post<SessionDetail>(`/projects/${encodeURIComponent(project)}/sessions/${encodeURIComponent(id)}/resume`);
 export const getSession = (project: string, id: string, historyLimit?: number) =>
   api.get<SessionDetail>(`/projects/${project}/sessions/${id}`, historyLimit ? { history_limit: String(historyLimit) } : undefined);
 export const createSession = (project: string, body: { session_key: string; name?: string }) =>
@@ -86,8 +93,35 @@ export interface ExternalSessionBinding {
 }
 
 const externalSessionsPath = (project: string) => `/projects/${encodeURIComponent(project)}/external-sessions`;
+export interface RecentSession {
+  desktop_project?: string;
+  status_unknown?: boolean;
+  id: string;
+  project: string;
+  name: string;
+  updated_at: string;
+  busy: boolean;
+  active: boolean;
+  live: boolean;
+  last_message?: { content: string };
+}
+
+export const listRecentSessions = (cursor?: string) =>
+  api.get<{ sessions: RecentSession[]; next_cursor?: string; partial?: boolean }>(
+    '/recent-sessions', cursor ? { cursor } : undefined,
+  );
 export const listExternalSessions = (project: string, cursor?: string) =>
   api.get<{ sessions: ExternalSession[]; projects?: ExternalProject[]; next_cursor?: string }>(externalSessionsPath(project), cursor ? { cursor } : undefined);
+
+export async function* externalPages(project: string, cursor?: string) {
+  const seen = new Set<string>();
+  do {
+    if (cursor) seen.add(cursor);
+    const page = await listExternalSessions(project, cursor);
+    yield page;
+    cursor = page.next_cursor;
+  } while (cursor && !seen.has(cursor));
+}
 export const createExternalProject = (application: string, cwd: string, name: string) =>
   api.post<ExternalProject>(`/projects/${encodeURIComponent(application)}/external-projects`, { cwd, name });
 export const createExternalSession = (application: string, workspace: { project_id: string } | { cwd: string }) =>

@@ -12,6 +12,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	npsmux "github.com/SeaMiCloud/ai-npc/internal/npsbridge/mux"
@@ -26,13 +27,43 @@ const (
 	retryDelay    = 5 * time.Second
 )
 
+// Traffic counts application bytes across reconnects, before compression on
+// send and after decompression on receive. It lives for the NPC process.
+type Traffic struct {
+	received, sent atomic.Uint64
+}
+
+func (t *Traffic) Totals() (received, sent uint64) {
+	return t.received.Load(), t.sent.Load()
+}
+
+type countedWriter struct {
+	dest  io.Writer
+	total *atomic.Uint64
+}
+
+func (w countedWriter) Write(p []byte) (int, error) {
+	n, err := w.dest.Write(p)
+	w.total.Add(uint64(n))
+	return n, err
+}
+
 // Run owns one client connection and retries until ctx is canceled.
 // Status errors are safe to display in the management interface.
 func Run(ctx context.Context, server, key, transport string, port int, status func(state, lastError string)) {
+	new(Traffic).Run(ctx, server, key, transport, port, status)
+}
+
+func (t *Traffic) Run(ctx context.Context, server, key, transport string, port int, status func(state, lastError string)) {
 	target := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	status("connecting", "")
 	for ctx.Err() == nil {
-		err := session(ctx, server, key, transport, target, status)
+		var err error
+		if transport == "account" {
+			err = t.accountSession(ctx, server, key, target, status)
+		} else {
+			err = t.session(ctx, server, key, transport, target, status)
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -47,7 +78,7 @@ func Run(ctx context.Context, server, key, transport string, port int, status fu
 	}
 }
 
-func session(parent context.Context, server, key, transport, target string, status func(string, string)) error {
+func (t *Traffic) session(parent context.Context, server, key, transport, target string, status func(string, string)) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	control, err := connect(ctx, server, key, transport, "main")
@@ -106,7 +137,7 @@ func session(parent context.Context, server, key, transport, target string, stat
 		case slots <- struct{}{}:
 			streams.Go(func() {
 				defer func() { <-slots }()
-				relay(ctx, stream, target)
+				t.relay(ctx, stream, target)
 			})
 		default:
 			_ = stream.Close()
@@ -274,7 +305,7 @@ func readFrame(r io.Reader) ([]byte, error) {
 	return body, err
 }
 
-func relay(ctx context.Context, remote net.Conn, target string) {
+func (t *Traffic) relay(ctx context.Context, remote net.Conn, target string) {
 	defer remote.Close()
 	stopRemote := context.AfterFunc(ctx, func() { _ = remote.Close() })
 	defer stopRemote()
@@ -312,11 +343,11 @@ func relay(ctx context.Context, remote net.Conn, target string) {
 	upstreamDone := make(chan struct{})
 	go func() {
 		defer close(upstreamDone)
-		_, _ = io.Copy(local, input)
+		_, _ = io.Copy(countedWriter{local, &t.received}, input)
 		// A closed NPS mux stream is closed in both directions.
 		_ = local.Close()
 	}()
-	_, _ = io.Copy(output, local)
+	_, _ = io.Copy(countedWriter{output, &t.sent}, local)
 	_ = remote.Close()
 	_ = local.Close()
 	<-upstreamDone

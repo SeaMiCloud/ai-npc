@@ -36,6 +36,7 @@ func init() {
 //   - "auto":              Claude's automatic permission classifier
 //   - "bypassPermissions": auto-approve everything (alias: yolo)
 type Agent struct {
+	desktopDisabled     bool
 	workDir             string
 	cmd                 string   // CLI binary name (default: "claude")
 	cliExtraArgs        []string // extra args parsed from cmd (e.g. ["code", "-t", "foo"])
@@ -272,6 +273,7 @@ func New(opts map[string]any) (core.Agent, error) {
 	// skip the supervisor-side LookPath check and let spawn fail loudly
 	// at runtime if the target doesn't have claude installed.
 	if !spawnOpts.IsolationMode() {
+		cmd = resolveExtensionCLI(cmd)
 		if _, err := exec.LookPath(cmd); err != nil {
 			return nil, fmt.Errorf("claudecode: %q CLI not found in PATH, please install it first", cmd)
 		}
@@ -307,7 +309,9 @@ func New(opts map[string]any) (core.Agent, error) {
 		slog.Warn("claudecode: failed to write shared system prompt file at startup; will retry on first spawn", "err", err, "cc_data_dir", ccDataDir)
 	}
 
+	desktop, _ := opts["desktop_sessions"].(bool)
 	return &Agent{
+		desktopDisabled:     opts["desktop_sessions"] != nil && !desktop,
 		workDir:             workDir,
 		cmd:                 cmd,
 		cliExtraArgs:        cliExtraArgs,
@@ -1592,7 +1596,7 @@ func encodeClaudeProjectKey(absPath string) string {
 	if len(normalized) >= 2 && normalized[1] == ':' && normalized[0] >= 'a' && normalized[0] <= 'z' {
 		normalized = strings.ToUpper(normalized[:1]) + normalized[1:]
 	}
-	normalized = norm.NFC.String(normalized)
+	normalized = norm.NFC.String(filepath.ToSlash(normalized))
 
 	// Build the encoded key character by character.
 	// Claude Code replaces path separators, special punctuation, and non-ASCII

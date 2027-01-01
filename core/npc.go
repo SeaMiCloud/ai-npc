@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // NPCSettingsFilename stores the settings for the built-in NPS client.
@@ -24,21 +26,32 @@ var (
 )
 
 type npcSettings struct {
-	Enabled    bool   `json:"enabled"`
-	ServerAddr string `json:"server_addr"`
-	Transport  string `json:"transport"`
-	VKey       string `json:"vkey"`
+	AccountHost string `json:"account_host,omitempty"`
+	Account     bool   `json:"account,omitempty"`
+	Device      string `json:"device,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	ServerAddr  string `json:"server_addr"`
+	Transport   string `json:"transport"`
+	VKey        string `json:"vkey"`
 }
 
 type NPCSettingsUpdate struct {
-	Enabled    bool    `json:"enabled"`
-	ServerAddr string  `json:"server_addr"`
-	Transport  string  `json:"transport"`
-	VKey       *string `json:"vkey"`
+	AccountHost string
+	Account     *bool
+	device      string
+	Enabled     bool    `json:"enabled"`
+	ServerAddr  string  `json:"server_addr"`
+	Transport   string  `json:"transport"`
+	VKey        *string `json:"vkey"`
 }
 
 // NPCStatus is the only representation of NPC settings exposed to the API.
 type NPCStatus struct {
+	AccountHost         string `json:"account_host"`
+	Account             bool   `json:"account"`
+	Paired              bool   `json:"paired"`
+	ReceivedBytes       uint64 `json:"received_bytes"`
+	SentBytes           uint64 `json:"sent_bytes"`
 	Enabled             bool   `json:"enabled"`
 	Configured          bool   `json:"configured"`
 	Running             bool   `json:"running"`
@@ -66,6 +79,9 @@ type NPCClient func(ctx context.Context, server, key, transport string, port int
 
 // NPCManager owns the in-process tunnel and persists its settings.
 type NPCManager struct {
+	bindingMu        sync.Mutex
+	binding          *npcBindingFlow
+	bindTransport    http.RoundTripper
 	mu               sync.Mutex
 	path             string
 	settings         npcSettings
@@ -74,14 +90,18 @@ type NPCManager struct {
 	closed           bool
 	startBlock       error
 	run              NPCClient
+	traffic          func() (uint64, uint64)
+	consoleSessions  map[string]time.Time
+	consoleSlots     chan struct{}
 	localServicePort int
 }
 
 func NewNPCManager(configPath string, port int, run NPCClient) *NPCManager {
 	m := &NPCManager{
 		path:             filepath.Join(filepath.Dir(configPath), NPCSettingsFilename),
-		settings:         npcSettings{Transport: "tcp"},
+		settings:         npcSettings{Account: true, Transport: "tcp"},
 		run:              run,
+		consoleSlots:     make(chan struct{}, 8),
 		localServicePort: port,
 	}
 	if os.Getenv("AI_CONNECT_NPC_LOCAL_ONLY") == "1" {
@@ -138,6 +158,9 @@ func validNPCAddress(addr string) bool {
 }
 
 func validateNPCSettings(s npcSettings) error {
+	if s.AccountHost != "" && !validNPCAddress(s.AccountHost+":443") {
+		return errors.New("invalid account host")
+	}
 	if s.Transport != "tcp" && s.Transport != "kcp" {
 		return errors.New("transport must be tcp or kcp")
 	}
@@ -153,7 +176,10 @@ func validateNPCSettings(s npcSettings) error {
 			return errors.New("invalid vkey")
 		}
 	}
-	if s.Enabled && (s.ServerAddr == "" || s.VKey == "") {
+	if s.Enabled && s.Account && s.Device == "" {
+		return errors.New("pairing required")
+	}
+	if s.Enabled && !s.Account && (s.ServerAddr == "" || s.VKey == "") {
 		return errors.New("NPC server address and vkey are required to enable the tunnel")
 	}
 	return nil
@@ -184,6 +210,9 @@ func (m *NPCManager) persistLocked(s npcSettings) error {
 	if err != nil {
 		return errNPCSave
 	}
+	if s.Account != m.settings.Account || s.Device != m.settings.Device || s.accountHost() != m.settings.accountHost() {
+		m.consoleSessions = nil
+	}
 	m.settings = s
 	return nil
 }
@@ -200,13 +229,27 @@ func (m *NPCManager) refreshLocked() {
 	}
 }
 
+func (m *NPCManager) SetTrafficSource(read func() (uint64, uint64)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.traffic = read
+}
+
 func (m *NPCManager) statusLocked() NPCStatus {
 	m.refreshLocked()
 	status := NPCStatus{
+		AccountHost: m.settings.accountHost(),
+		Account:     m.settings.Account, Paired: m.settings.Device != "",
 		Enabled: m.settings.Enabled, Configured: m.settings.ServerAddr != "" && m.settings.VKey != "",
 		Running: m.worker != nil, ServerAddr: m.settings.ServerAddr, Transport: m.settings.Transport,
 		VKeySet: m.settings.VKey != "", ExecutableAvailable: m.run != nil, State: "stopped", LastError: m.lastErr,
 		LocalServicePort: m.localServicePort,
+	}
+	if m.traffic != nil {
+		status.ReceivedBytes, status.SentBytes = m.traffic()
+	}
+	if status.Account {
+		status.Configured = status.Paired
 	}
 	if m.worker != nil {
 		current := m.worker.status.Load()
@@ -241,6 +284,9 @@ func (m *NPCManager) startLocked() {
 	go func() {
 		defer close(worker.done)
 		s := worker.settings
+		if s.Account {
+			s.ServerAddr, s.VKey, s.Transport = s.accountHost(), s.Device, "account"
+		}
 		m.run(ctx, s.ServerAddr, s.VKey, s.Transport, m.localServicePort, func(state, lastError string) {
 			worker.status.Store(&npcConnectionState{state: state, lastError: lastError})
 		})
@@ -279,10 +325,43 @@ func (m *NPCManager) applyLocked(s npcSettings) (NPCStatus, error) {
 	return m.statusLocked(), nil
 }
 
+func (s npcSettings) accountHost() string {
+	if s.AccountHost != "" {
+		return s.AccountHost
+	}
+	return accountHost
+}
+
 func (m *NPCManager) Update(u NPCSettingsUpdate) (NPCStatus, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := npcSettings{Enabled: u.Enabled, ServerAddr: u.ServerAddr, Transport: u.Transport, VKey: m.settings.VKey}
+	s := m.settings
+	s.Enabled = u.Enabled
+	// Before account mode, bridge clients sent only server_addr and transport.
+	if u.Account != nil {
+		s.Account = *u.Account
+	} else if u.ServerAddr != "" || u.VKey != nil {
+		s.Account = false
+	}
+	if s.Account {
+		if u.VKey != nil {
+			return m.statusLocked(), errors.New("vkey requires bridge mode")
+		}
+	} else {
+		if u.device != "" || u.AccountHost != "" && u.AccountHost != s.accountHost() {
+			return m.statusLocked(), errors.New("pairing requires registration mode")
+		}
+		s.ServerAddr, s.Transport = u.ServerAddr, u.Transport
+	}
+	if u.AccountHost != "" && u.AccountHost != s.accountHost() {
+		if s.Device != "" && u.device == "" {
+			return m.statusLocked(), errors.New("pair again to change account host")
+		}
+		s.AccountHost = u.AccountHost
+	}
+	if u.device != "" {
+		s.Device = u.device
+	}
 	if u.VKey != nil {
 		s.VKey = *u.VKey
 	}

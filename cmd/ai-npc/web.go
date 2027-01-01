@@ -1,8 +1,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -51,30 +51,20 @@ func runWeb(args []string) {
 		fmt.Println("Restart ai-npc for the changes to take effect.")
 	}
 
-	baseURL := fmt.Sprintf("http://localhost:%d", port)
-
-	noBrowser := false
+	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	fmt.Printf("URL: %s\n", baseURL)
 	for _, a := range args {
 		if a == "--no-browser" || a == "-n" {
-			noBrowser = true
+			return
 		}
 	}
-
-	if noBrowser {
-		fmt.Printf("URL:   %s\n", baseURL)
-		fmt.Printf("Token: %s\n", token)
+	link, err := core.LocalConsoleURL(context.Background(), port, token)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Local auto-login unavailable. Open the URL above and sign in manually.")
 		return
 	}
-
-	loginURL := fmt.Sprintf("%s/login?token=%s",
-		baseURL, url.QueryEscape(token))
-
-	fmt.Printf("Opening: %s\n", baseURL)
-	if err := openBrowser(loginURL); err != nil {
-		fmt.Printf("\nCould not open browser automatically.\n")
-		fmt.Printf("Open this URL in your browser:\n")
-		fmt.Printf("  %s/login?token=%s\n", baseURL, token)
-		fmt.Printf("\nNote: make sure ai-npc is running (it hosts the web admin on port %d).\n", port)
+	if err := openBrowser(link); err != nil {
+		fmt.Fprintln(os.Stderr, "Could not open browser. Open the URL above and sign in manually.")
 	}
 }
 

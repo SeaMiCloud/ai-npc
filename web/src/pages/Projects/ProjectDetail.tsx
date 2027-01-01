@@ -1,3 +1,4 @@
+import { gatewayBase } from '@/gateway';
 import { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -157,7 +158,7 @@ export default function ProjectDetail({ mobile = false }: { mobile?: boolean }) 
     new Promise<void>((resolve) => {
       const start = Date.now();
       const poll = () => {
-        fetch('/api/v1/status')
+        fetch(gatewayBase + '/api/v1/status')
           .then((r) => { if (r.ok) resolve(); else throw new Error(); })
           .catch(() => {
             if (Date.now() - start > maxMs) { resolve(); return; }

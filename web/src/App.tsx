@@ -22,12 +22,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const mobile = useMobileLayout();
 
   return (
     <Routes>
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <Login mobile={mobile} />} />
+      <Route path="/login" element={<Login mobile={mobile} />} />
       <Route element={<ProtectedRoute>{mobile ? <MobileLayout /> : <Layout />}</ProtectedRoute>}>
         <Route index element={<Dashboard mobile={mobile} />} />
         <Route path="projects" element={<ProjectList />} />

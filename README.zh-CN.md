@@ -2,8 +2,24 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-AI-NPC 是跨平台的 AI 编程应用远程控制服务。它可以让你通过浏览器或手机操作本地电脑上的 Codex、Cursor 和 Claude Code，同时保留本地项目和任务运行环境。
-https://www.seami.cloud/page?code=smcgee
+AI-NPC 让你从浏览器或手机查看编程任务、切换项目，在原电脑上继续 Codex、Cursor 和 Claude Code 会话。代码、项目目录和代理进程留在电脑上。
+
+[下载 v1.5.1-beta.3 预发布版](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.3) · [版本说明](changelogs/v1.5.1-beta.3.md) · [项目主页](https://www.seami.cloud/page?code=smcgee)
+
+## 快速上手
+
+1. Windows 用户下载适合处理器的 ZIP，解压后双击 `ai-npc.exe`。原用户先退出旧进程并备份配置，再替换同一目录下的程序。
+2. 从启动器打开的浏览器标签页会自动获得本机授权。即使隧道离线，也能查看本地项目和修改连接设置。手动输入网址、局域网访问和手机访问仍需认证。
+3. 需要从外网访问时，打开「系统 → NPC 内网穿透」，选择下方一种方式。只在本机使用时，可以关闭隧道。
+
+| 连接方式 | 设置 | 远程访问 |
+| --- | --- | --- |
+| 注册模式 | 填写 AIC 网关域名，选择手机或邮箱，获取验证码，点击「登录并绑定」 | 在同一网关登录，进入绑定的在线电脑 |
+| 桥接模式 | 填写 NPS 地址、VKey 和 TCP 或 KCP 协议 | 使用配置好的访问地址和本机管理令牌 |
+
+新配置默认使用注册模式，已有桥接配置继续生效。新版网关支持一次验证码绑定，旧网关可能要求第二次验证。**绑定会替换该账号原有的设备。** 网关登录和本机管理台登录分别验证，远程访问时可能再次要求验证码。
+
+[连接与登录指南](docs/nps-login.md) · [桌面会话的来源与可见范围](docs/desktop-sessions.md)
 
 ## 功能
 
@@ -13,7 +29,9 @@ https://www.seami.cloud/page?code=smcgee
 - 查看会话执行过程和运行状态
 - 管理 Cursor、Claude Code 等本地应用
 - 启用或停用应用
-- 内置 NPC/NPS 内网穿透管理
+- 查看隧道的接收和发送流量，以及当前传输速度
+- 手机最近会话优先显示运行中的任务，每页 6 条，点击「更多」后滚动加载
+- 按项目浏览 Cursor 和 Claude Code 的本地历史，符合条件的会话可通过 CLI 继续
 - Windows Codex 共享启动器
 - Codex Provider 自动同步
 - 移动端 Web 界面
@@ -21,7 +39,7 @@ https://www.seami.cloud/page?code=smcgee
 
 ## 原生移动端
 
-AI-NPC 已包含原生移动端工程。原生客户端加载 AI-NPC 服务提供的响应式移动 Web 界面，并使用与浏览器相同的管理 Token。
+原生客户端加载响应式 Web 界面，登录方式取决于访问入口和本机连接模式。
 
 ### Web 界面
 
@@ -37,7 +55,7 @@ Web 会话页按应用归类会话，并显示会话数量和最近活动时间�
 
 ![AI-NPC Web 应用管理](upload/images/web/20261221-153909.jpg)
 
-系统页提供本地 Web 地址、Token 操作和 NPC 内网穿透配置。
+系统页可选择注册或桥接模式，查看连接状态并管理隧道。下图为早期版本的桥接设置。
 
 ![AI-NPC Web 系统设置](upload/images/web/20261221-153915.jpg)
 
@@ -72,7 +90,7 @@ Windows 额外支持 Codex 桌面启动器、进程检测和 Windows App Server 
 
 ## Windows 远程控制
 
-Windows 发布程序位于 dist/ai-npc.exe。
+从发布页下载对应架构的 ZIP，解压至当前用户有写入权限的目录。
 
 在发布目录直接运行 `ai-npc.exe` 会自动进入共享 Codex 桌面模式。已经连接到同一个 App Server 的 Codex 会话会继续复用。若当前 Codex 连接的是其它 App Server，启动器会提示先结束当前任务，再切换连接。
 
@@ -82,11 +100,11 @@ Windows 发布程序位于 dist/ai-npc.exe。
 
 启动器会检查 AI-NPC 服务、共享 Codex App Server 和 Codex 桌面连接。已有服务会复用，Codex 未连接时会启动或等待 Codex 桌面完成连接。
 
-查看访问地址和 Token。
+如需在桥接模式下手动登录，可在自己的电脑上查看访问地址和管理令牌。
 
     .\ai-npc.exe access -StateDirectory .
 
-登录 Web 后，也可以在系统设置页显示或复制 Token。
+本机启动器签发的票据仅可使用一次，有效期 60 秒。本机会话最长 12 小时，保存在当前标签页。退出或重启后可重新双击程序。请勿分享启动链接、令牌或配置文件。
 
 ## Codex Provider 自动同步
 
@@ -98,28 +116,26 @@ Windows 发布程序位于 dist/ai-npc.exe。
 
 ## 本地配置
 
-Windows 发布目录包含本机专用配置。
+首次运行会在程序目录创建本机配置。升级时保留 `config.toml`、`npc-settings.json` 及数据目录。配置中包含管理令牌、隧道或设备凭据，请限制访问并单独备份。
 
-    dist/
-      ai-npc.exe
-      config.toml
-      npc-settings.json
-      Start-AI-NPC.bat
-
-config.toml 保存 AI-NPC 服务设置和原有数据目录。npc-settings.json 保存本机 NPS 穿透配置。这些文件包含机器专用访问凭据，不应提交到 Git。
+启用管理认证后，受信任的管理台用户可看到当前系统用户的多个项目历史。共用电脑可在对应项目的 `[projects.agent.options]` 中设置 `desktop_sessions = false`，重启后关闭该项目的桌面历史读取。
 
 ## 手机访问
 
-在手机 App 或浏览器中打开公网 AI-NPC 地址，输入运行 AI-NPC 的本地电脑上的 Token。
+注册模式下，从 App 或手机浏览器打开配置的网关，使用已绑定的手机号或邮箱登录。电脑需保持在线，且 AI-NPC 隧道需已连接。自建网关如单独提供 `aic-web/`，请同步部署相应版本的 Web 静态文件。
 
 移动端包含概览、会话、定时任务和设置。停用的应用会从桌面端和移动端的会话列表中隐藏。
 
 ## 构建
 
+请使用 go.mod 指定的 Go 工具链和 pnpm 10。先在 web 目录构建 Web 资源，再从仓库根目录编译，以下命令以 Windows 为例。
+
+    cd web
     pnpm install --frozen-lockfile
     pnpm build
-    go build -tags goolm -o dist/ai-npc.exe ./cmd/ai-npc
-    go test ./internal/providersync
+    cd ..
+    go build -tags goolm -o ai-npc.exe ./cmd/ai-npc
+    go test ./...
 
 ## 仓库
 

@@ -14,9 +14,9 @@ AI-NPC application name.
 
 ## Service connection
 
-Each client opens the AI-NPC mobile interface at `https://aic.seami.cloud/`
-and asks for the AI-NPC management Token. The server must be running and its
-HTTPS certificate must be trusted by the device.
+The clients open the mobile Web interface at `https://aic.seami.cloud/`. In registration mode, sign in with a linked phone number or email address. The local console may require a separate verification code. Direct bridge access uses the management token. The desktop launcher's automatic authorization only works on the local computer.
+
+The computer and tunnel must be online, and the device must trust the gateway's HTTPS certificate.
 
 ## Build locations
 

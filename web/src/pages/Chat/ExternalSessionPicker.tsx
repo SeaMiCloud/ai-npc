@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Loader2, Ellipsis, Plus, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { createExternalProject, createExternalSession, listExternalSessions, type ExternalProject, type ExternalSession, type ExternalSessionBinding } from '@/api/sessions';
+import { createExternalProject, createExternalSession, externalPages, type ExternalProject, type ExternalSession, type ExternalSessionBinding } from '@/api/sessions';
 import { Badge, Button, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { groupExternalSessions, type ProjectGroup } from './externalSessionGroups';
@@ -56,14 +56,20 @@ export default function ExternalSessionPicker({ project, selected, onSelect, onC
     let active = true;
     setLoading(true);
     setError('');
-    listExternalSessions(project, request.cursor).then(page => {
-      if (!active) return;
-      setSessions(previous => [...new Map([
-        ...(request.cursor ? previous : []), ...page.sessions,
-      ].map(thread => [thread.id, thread])).values()]);
-      if (!request.cursor) setProjects(page.projects ?? []);
-      setCursor(page.next_cursor);
-    }).catch((failure: Error) => {
+    void (async () => {
+      let cursor = request.cursor;
+      for await (const page of externalPages(project, cursor)) {
+        if (!active) return;
+        const first = !cursor;
+        setSessions(previous => [...new Map([
+          ...(first ? [] : previous), ...page.sessions,
+        ].map(thread => [thread.id, thread])).values()]);
+        if (first) setProjects(page.projects ?? []);
+        cursor = page.next_cursor;
+        setCursor(cursor);
+      }
+      if (active) setCursor(undefined);
+    })().catch((failure: Error) => {
       if (active) setError(failure.message || t('chat.sessionActionFailed'));
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -150,7 +156,7 @@ export default function ExternalSessionPicker({ project, selected, onSelect, onC
             const selectedItem = group.sessions.find(item => item.id === selected);
             const busy = group.sessions.some(item => item.busy);
             const open = searching || (expanded[group.id] ?? !!selectedItem);
-            const limit = 4;
+            const limit = Math.max(4, group.sessions.filter(item => item.busy).length);
             const visible = searching || showAll[group.id] ? group.sessions : group.sessions.slice(0, limit);
             const rows = selectedItem && !visible.some(item => item.id === selectedItem.id) ? [...visible, selectedItem] : visible;
             const counts = new Map<string, number>();

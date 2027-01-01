@@ -1081,6 +1081,7 @@ func TestGetSessionHistory_TimestampsAreLocal(t *testing.T) {
 	// so we don't need a manual restore (which would need errcheck handling).
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
 
 	workDir := t.TempDir()
 	// This test exercises the agent-level fallback path (no per-project

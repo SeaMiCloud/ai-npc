@@ -396,6 +396,7 @@ func main() {
 	}
 
 	engines := make([]*core.Engine, 0, len(cfg.Projects))
+	activeProjects := make([]config.ProjectConfig, 0, len(cfg.Projects))
 	effectiveWorkDirs := make([]string, 0, len(cfg.Projects))
 
 	for _, proj := range cfg.Projects {
@@ -413,8 +414,8 @@ func main() {
 		}
 		agent, err := core.CreateAgent(proj.Agent.Type, buildAgentOptions(cfg.DataDir, proj))
 		if err != nil {
-			slog.Error("failed to create agent", "project", proj.Name, "error", err)
-			os.Exit(1)
+			slog.Error("skipping project: failed to create agent", "project", proj.Name, "error", err)
+			continue
 		}
 
 		providerWiring := wireAgentProviders(agent, proj.Agent)
@@ -1040,8 +1041,14 @@ func main() {
 			return fmt.Sprintf("http://localhost:%d", port)
 		})
 
+		activeProjects = append(activeProjects, proj)
 		engines = append(engines, engine)
 		effectiveWorkDirs = append(effectiveWorkDirs, effectiveWorkDir)
+	}
+
+	if len(engines) == 0 {
+		slog.Error("no project agents could be initialized")
+		os.Exit(1)
 	}
 
 	// Start cron scheduler
@@ -1059,7 +1066,7 @@ func main() {
 			cronSched.SetDefaultSessionMode(cfg.Cron.SessionMode)
 		}
 		for i, e := range engines {
-			cronSched.RegisterEngine(cfg.Projects[i].Name, e)
+			cronSched.RegisterEngine(activeProjects[i].Name, e)
 			e.SetCronScheduler(cronSched)
 		}
 	}
@@ -1079,14 +1086,14 @@ func main() {
 			timerSched.SetDefaultSessionMode(cfg.Cron.SessionMode)
 		}
 		for i, e := range engines {
-			timerSched.RegisterEngine(cfg.Projects[i].Name, e)
+			timerSched.RegisterEngine(activeProjects[i].Name, e)
 			e.SetTimerScheduler(timerSched)
 		}
 	}
 
 	// Start heartbeat scheduler
 	heartbeatSched := core.NewHeartbeatScheduler(cfg.DataDir)
-	for i, proj := range cfg.Projects {
+	for i, proj := range activeProjects {
 		hbCfg := buildHeartbeatConfig(proj.Heartbeat)
 		if hbCfg.Enabled {
 			heartbeatSched.Register(proj.Name, hbCfg, engines[i], effectiveWorkDirs[i])
@@ -1144,8 +1151,8 @@ func main() {
 			os.Exit(1)
 		}
 		for i, e := range engines {
-			bp := bridgeSrv.NewPlatform(cfg.Projects[i].Name)
-			bridgeSrv.RegisterEngine(cfg.Projects[i].Name, e, bp)
+			bp := bridgeSrv.NewPlatform(activeProjects[i].Name)
+			bridgeSrv.RegisterEngine(activeProjects[i].Name, e, bp)
 			e.AddPlatform(bp)
 		}
 		bridgeSrv.SetListenHost(cfg.Bridge.ListenHost)
@@ -1167,7 +1174,7 @@ func main() {
 		}
 		webhookSrv = core.NewWebhookServer(port, cfg.Webhook.Token, path)
 		for i, e := range engines {
-			webhookSrv.RegisterEngine(cfg.Projects[i].Name, e)
+			webhookSrv.RegisterEngine(activeProjects[i].Name, e)
 		}
 		webhookSrv.Start()
 	}
@@ -1182,7 +1189,7 @@ func main() {
 		mgmtSrv = core.NewManagementServer(port, cfg.Management.Token, cfg.Management.CORSOrigins)
 		mgmtSrv.SetListenHost(cfg.Management.ListenHost)
 		for i, e := range engines {
-			mgmtSrv.RegisterEngine(cfg.Projects[i].Name, e)
+			mgmtSrv.RegisterEngine(activeProjects[i].Name, e)
 		}
 		if cronSched != nil {
 			mgmtSrv.SetCronScheduler(cronSched)
@@ -1265,7 +1272,9 @@ func main() {
 		mgmtSrv.SetGetProjectConfig(config.GetProjectConfigDetails)
 		mgmtSrv.SetSaveProviderRefs(config.SaveProviderRefs)
 		mgmtSrv.SetConfigFilePath(configPath)
-		npcManager := core.NewNPCManager(configPath, port, npsbridge.Run)
+		traffic := new(npsbridge.Traffic)
+		npcManager := core.NewNPCManager(configPath, port, traffic.Run)
+		npcManager.SetTrafficSource(traffic.Totals)
 		mgmtSrv.SetNPCManager(npcManager)
 		if runtime.GOOS == "windows" {
 			mgmtSrv.SetProjectApplicationHandler(newProjectApplication(configPath, remoteapp.Desktop{}))
@@ -1370,14 +1379,14 @@ func main() {
 		dirHistory := core.NewDirHistory(cfg.DataDir)
 
 		for i, e := range engines {
-			apiSrv.RegisterEngine(cfg.Projects[i].Name, e)
+			apiSrv.RegisterEngine(activeProjects[i].Name, e)
 			e.SetRelayManager(relayMgr)
 			e.SetDirHistory(dirHistory)
 
 			// Ensure initial work_dir is in history
 			if initWorkDir := effectiveWorkDirs[i]; initWorkDir != "" {
-				if !dirHistory.Contains(cfg.Projects[i].Name, initWorkDir) {
-					dirHistory.Add(cfg.Projects[i].Name, initWorkDir)
+				if !dirHistory.Contains(activeProjects[i].Name, initWorkDir) {
+					dirHistory.Add(activeProjects[i].Name, initWorkDir)
 				}
 			}
 		}

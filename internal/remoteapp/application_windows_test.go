@@ -54,7 +54,7 @@ func TestRemoteConsoleHandoff(t *testing.T) {
 	if count, _, _ := console.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids))); count != 1 {
 		t.Fatalf("expected an isolated console, got %d attached processes", count)
 	}
-	keepRemoteConsole(t.TempDir(), "http://127.0.0.1:59900", "fixture-token")
+	keepRemoteConsole(t.TempDir(), "http://127.0.0.1:59900")
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
 		t.Fatal(err)

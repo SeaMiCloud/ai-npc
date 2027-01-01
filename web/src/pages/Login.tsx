@@ -1,11 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import {AccountInput, useAccountInput} from '@/components/AccountInput';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Zap, AlertCircle, Languages, Sun, Moon, Monitor } from 'lucide-react';
+import { Zap, AlertCircle, Languages, Sun, Moon, Monitor, ExternalLink } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { useThemeStore } from '@/store/theme';
 import { api } from '@/api/client';
 import { getStatus } from '@/api/status';
+import { gatewayBase } from '@/gateway';
 
 const languages = [
   { code: 'en', label: 'EN' },
@@ -17,6 +19,24 @@ const languages = [
   { code: 'ru', label: 'RU' },
 ];
 
+type ConsoleMode = { mode: 'setup' | 'account' | 'bridge'; account_host?: string };
+
+function RegistrationPrompt({ host }: { host?: string }) {
+  const { t } = useTranslation();
+  // Older devices only report their mode. Only a gateway page has a same-origin /register.
+  const domain = host || (gatewayBase && location.protocol === 'https:' ? location.hostname : '');
+  if (!/^[a-z0-9.-]+$/i.test(domain)) return null;
+  return (
+    <p className="text-center text-sm text-gray-600 dark:text-gray-300">
+      {t('npc.noAccount')}{' '}
+      <a href={'https://' + domain + '/register'} target="_blank" rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 py-2 font-semibold text-emerald-700 dark:text-emerald-400 underline underline-offset-4">
+        {t('npc.registerNow')} <ExternalLink size={14} aria-hidden="true" />
+      </a>
+    </p>
+  );
+}
+
 export default function Login({ mobile = false }: { mobile?: boolean }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -27,41 +47,73 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
   const [serverUrl, setServerUrl] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const autoLoginAttempted = useRef(false);
+  const [mode, setMode] = useState<ConsoleMode['mode'] | 'failed'>();
+  const [accountHost, setAccountHost] = useState<string>();
+  const input = useAccountInput();
+  const {account,code} = input;
+  const [sending, setSending] = useState(false);
+  const [initialToken] = useState(() => mobile ? '' : searchParams.get('token') || '');
+  const [alreadySignedIn] = useState(() => useAuthStore.getState().isAuthenticated);
 
   useEffect(() => {
-    if (mobile || autoLoginAttempted.current) return;
-    const qToken = searchParams.get('token');
-    if (!qToken) return;
-    autoLoginAttempted.current = true;
-
-    (async () => {
+    if (alreadySignedIn) { navigate('/', {replace:true}); return; }
+    let active = true;
+    if (searchParams.has('token')) navigate('/login', {replace:true});
+    api.get<ConsoleMode>('/auth/mode').then(async data => {
+      if (!active) return;
+      setAccountHost(data.account_host);
+      setMode(data.mode);
+      if (data.mode==='account' || !initialToken) return;
       setLoading(true);
       try {
-        api.setToken(qToken);
+        api.setToken(initialToken);
         await getStatus();
-        loginStore(qToken);
-        navigate('/', { replace: true });
+        if (!active) return;
+        loginStore(initialToken);
+        navigate(data.mode==='setup' ? '/system' : '/', { replace: true });
       } catch {
-        setToken(qToken);
+        if (!active) return;
         setError(t('login.invalidToken'));
         api.setToken('');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    })();
-  }, [mobile, searchParams, loginStore, navigate, t]);
+    }).catch(()=>{ if (active) setMode('failed'); });
+    return ()=>{ active=false; };
+  }, [alreadySignedIn, initialToken, searchParams, loginStore, navigate, t]);
+
+  async function sendCode() {
+    setSending(true);
+    setError('');
+    try {
+      await api.post('/auth/code',{account:account.trim()});
+      input.sent();
+    } catch { setError(t('npc.sendFailed')); }
+    finally { setSending(false); }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token.trim()) return;
+    if (mode==='account') {
+      if (loading || !input.valid || code.length!==6) return;
+      setLoading(true);
+      setError('');
+      try {
+        const {session}=await api.post<{session:string}>('/auth/login',{account:account.trim(),code});
+        loginStore(session);
+        navigate('/', {replace:true});
+      } catch { setError(t('npc.verifyFailed')); }
+      finally {setLoading(false);}
+      return;
+    }
+    if (!token.trim() || !mode || mode==='failed') return;
     setLoading(true);
     setError('');
     try {
       api.setToken(token.trim());
       await getStatus();
       loginStore(token.trim(), mobile ? undefined : serverUrl.trim());
-      navigate('/', { replace: mobile });
+      navigate(mode==='setup' && !mobile ? '/system' : '/', { replace: mobile });
     } catch {
       setError(t('login.invalidToken'));
       api.setToken('');
@@ -70,13 +122,30 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
     }
   };
 
+  if (!mode || mode==='failed' || mode==='account') {
+    return <main className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 p-5">
+      <div className="w-full max-w-sm rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 p-6 text-gray-900 dark:text-white shadow-sm">
+        <h1 className="flex items-center gap-2 font-semibold text-xl"><img src="/favicon.svg" width={28} height={28} alt="" />AI-NPC</h1>
+        {mode==='failed' && <button className="mt-5" onClick={()=>location.reload()}>{t('npc.refresh')} ↻</button>}
+        {mode==='account' && <form className="mt-5 space-y-4 text-sm" onSubmit={handleSubmit}>
+          <p className="text-gray-600 dark:text-gray-300">{t('npc.boundLogin')}</p>
+          <AccountInput input={input} disabled={sending || loading} onSend={sendCode} onEdit={()=>setError('')} />
+          {error && <p role="alert" className="text-red-500">{error}</p>}
+          <button type="submit" className="w-full py-3 rounded-xl bg-accent text-black font-semibold disabled:opacity-50" disabled={sending || loading || !input.valid || code.length!==6}>{t('npc.login')}</button>
+          <RegistrationPrompt host={accountHost} />
+        </form>}
+      </div>
+    </main>;
+  }
+
   if (mobile) {
     return (
       <div className="flex min-h-screen flex-col bg-gray-50 dark:bg-gray-950">
         <main className="flex flex-1 items-start justify-center p-5 pt-12">
           <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4 rounded-2xl border border-gray-200 bg-white p-5 text-gray-900 dark:border-white/10 dark:bg-white/5 dark:text-white">
             <h1 className="flex items-center gap-2 text-lg font-semibold"><img src="/favicon.svg" width={28} height={28} alt="" />AI-NPC</h1>
-            <label htmlFor="mobile-token" className="block text-base font-semibold">Token</label>
+            {mode==='setup' && <p className="text-sm">{t('npc.setup')}</p>}
+            <label htmlFor="mobile-token" className="block text-base font-semibold">{t('login.token')}</label>
             <input
               id="mobile-token"
               type="password"
@@ -95,6 +164,7 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
             >
               {t('login.connect')}
             </button>
+            {mode==='setup' && <RegistrationPrompt host={accountHost} />}
           </form>
         </main>
       </div>
@@ -142,7 +212,7 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
           </div>
           
           <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white mb-1">{t('login.title')}</h1>
-          <p className="text-sm text-center text-gray-500 dark:text-gray-400 mb-8">{t('login.subtitle')}</p>
+          <p className="text-sm text-center text-gray-500 dark:text-gray-400 mb-8">{t(mode==='setup'?'npc.setup':'login.subtitle')}</p>
 
           {error && (
             <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg px-4 py-3 mb-4">
@@ -190,6 +260,7 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
               )}
               {t('login.connect')}
             </button>
+            {mode==='setup' && <RegistrationPrompt host={accountHost} />}
           </form>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import {isLocalSession} from '@/api/client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Eye, EyeOff } from 'lucide-react';
@@ -10,6 +11,7 @@ export default function AccessDetails() {
   const [shown, setShown] = useState(false);
   const [copyResult, setCopyResult] = useState('');
 
+  if (token.startsWith('npc-session-') || isLocalSession(token)) return null;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(token);

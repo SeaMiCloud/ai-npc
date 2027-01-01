@@ -35,6 +35,7 @@ export function groupExternalSessions(projects: ExternalProject[], sessions: Ext
   }
   const needle = query.trim().toLocaleLowerCase();
   return [...groups.values()].flatMap(group => {
+    group.sessions.sort((a,b) => Number(!!b.busy) - Number(!!a.busy) || (b.updated_at || 0) - (a.updated_at || 0));
     if (!needle || (group.name + ' ' + group.path).toLocaleLowerCase().includes(needle)) return [group];
     const matching = group.sessions.filter(session => (session.name + ' ' + session.cwd).toLocaleLowerCase().includes(needle));
     return matching.length ? [{ ...group, sessions: matching }] : [];

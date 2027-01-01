@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.1-beta.3
+
+- The desktop launcher can open a local console while the NPS tunnel is offline. Local sessions survive connection mode changes.
+- Added phone and email verification for AIC device linking, preserved VKey bridge mode and added tunnel traffic counters.
+- Added project-based Cursor and Claude Code history, mobile recent-session pagination and compression for larger session responses.
+
+See the [release notes and upgrade instructions](changelogs/v1.5.1-beta.3.md).
+
 ## v1.5.1-beta.1 (2026-08-28)
 
 Beta since v1.5.0 stable — 16 merged PRs focused on Feishu/Weixin reliability, Claude Code /compact, Codex reasoning, and Cursor image attachments. See `changelogs/v1.5.1-beta.1.md` for the full contributor list.

@@ -1,3 +1,4 @@
+import { gatewayBase } from '@/gateway';
 import { useEffect, useRef, useCallback, useState } from 'react';
 import api from '@/api/client';
 
@@ -19,7 +20,6 @@ export type BridgeIncoming =
 export interface BridgeConfig {
   port: number;
   path: string;
-  token: string;
 }
 
 export interface BridgeConfigResult {
@@ -79,9 +79,8 @@ export function useBridgeSocket({ bridgeCfg, platformName = 'web', sessionKey, p
   }, [send]);
 
   const path = bridgeCfg?.path;
-  const token = bridgeCfg?.token;
   useEffect(() => {
-    if (!path || token === undefined) {
+    if (!path) {
       setStatus('disconnected');
       return;
     }
@@ -93,17 +92,28 @@ export function useBridgeSocket({ bridgeCfg, platformName = 'web', sessionKey, p
       value => value.toString(16).padStart(8, '0'),
     ).join('');
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}${path}?token=${encodeURIComponent(token)}`;
+    const wsUrl = `${proto}//${window.location.host}${gatewayBase}${path}`;
 
     let ws: WebSocket | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let pingTimer: ReturnType<typeof setInterval> | undefined;
     let alive = true;
 
-    const connect = () => {
+    const connect = async () => {
       if (!alive) return;
       setStatus('connecting');
-      const socket = new WebSocket(wsUrl);
+      let socket: WebSocket;
+      try {
+        const { ticket } = await api.post<{ ticket: string }>('/bridge/ticket');
+        if (!alive) return;
+        socket = new WebSocket(wsUrl + '?ticket=' + encodeURIComponent(ticket));
+      } catch {
+        if (alive) {
+          setStatus('error');
+          reconnectTimer = setTimeout(connect, 5000);
+        }
+        return;
+      }
       ws = socket;
       wsRef.current = socket;
       const current = () => alive && wsRef.current === socket;
@@ -163,7 +173,7 @@ export function useBridgeSocket({ bridgeCfg, platformName = 'web', sessionKey, p
       if (wsRef.current === ws) wsRef.current = null;
       ws?.close();
     };
-  }, [path, token, platformName]);
+  }, [path, platformName]);
 
   return { status, send, sendMessage, sendCardAction, sendPreviewAck };
 }
@@ -180,7 +190,6 @@ export async function fetchBridgeConfig(): Promise<BridgeConfigResult> {
       config: {
         port: status.bridge.port,
         path: status.bridge.path,
-        token: status.bridge.token,
       },
     };
   } catch {

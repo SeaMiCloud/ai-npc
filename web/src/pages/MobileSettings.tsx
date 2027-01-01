@@ -1,3 +1,5 @@
+import {useEffect, useState} from 'react';
+import {getNpc} from '@/api/npc';
 import { LogOut } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +8,12 @@ import { useAuthStore } from '@/store/auth';
 export default function MobileSettings({ server = window.location.origin }: { server?: string }) {
   const { t } = useTranslation();
   const logout = useAuthStore((s) => s.logout);
+  const [account, setAccount] = useState<boolean>();
+  useEffect(() => {
+    let active = true;
+    getNpc().then(data => { if (active) setAccount(data.account); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const navigate = useNavigate();
 
   return (
@@ -17,8 +25,8 @@ export default function MobileSettings({ server = window.location.origin }: { se
           <dd className="break-all text-sm text-gray-600 dark:text-gray-300">{server}</dd>
         </div>
         <div className="space-y-1 p-4">
-          <dt className="text-sm font-medium">Token</dt>
-          <dd className="font-mono tracking-wider text-gray-600 dark:text-gray-300">••••••••••••••••••••</dd>
+          <dt className="text-sm font-medium">{t('npc.mode')}</dt>
+          <dd className="text-gray-600 dark:text-gray-300">{t(account === undefined ? 'npc.unknown' : account ? 'npc.registration' : 'npc.bridge')}</dd>
         </div>
       </dl>
       <button

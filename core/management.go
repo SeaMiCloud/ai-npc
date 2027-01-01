@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -40,6 +41,7 @@ type ProjectSettingsUpdate struct {
 // ManagementServer provides an HTTP REST API for external management tools
 // (web dashboards, TUI clients, GUI desktop apps, Mac tray apps, etc.).
 type ManagementServer struct {
+	local       localConsole
 	listenHost  string
 	port        int
 	token       string
@@ -47,8 +49,9 @@ type ManagementServer struct {
 	server      *http.Server
 	startedAt   time.Time
 
-	mu      sync.RWMutex
-	engines map[string]*Engine // project name → engine
+	mu             sync.RWMutex
+	engines        map[string]*Engine // project name → engine
+	recentSessions recentSessionCache
 
 	cronScheduler      *CronScheduler
 	timerScheduler     *TimerScheduler
@@ -257,11 +260,20 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 
 	// System
 	mux.HandleFunc(prefix+"/status", m.wrap(m.handleStatus))
+	mux.HandleFunc(prefix+"/auth/mode", m.consoleMode)
+	mux.HandleFunc(prefix+"/auth/local/prepare", m.localLogin)
+	mux.HandleFunc(prefix+"/auth/local/exchange", m.localLogin)
+	mux.HandleFunc(prefix+"/auth/code", m.consoleLogin)
+	mux.HandleFunc(prefix+"/auth/login", m.consoleLogin)
+	mux.HandleFunc(prefix+"/auth/logout", m.wrap(m.consoleLogout))
 	mux.HandleFunc(prefix+"/restart", m.wrap(m.handleRestart))
 	mux.HandleFunc(prefix+"/reload", m.wrap(m.handleReload))
 	mux.HandleFunc(prefix+"/config", m.wrap(m.handleConfig))
 	mux.HandleFunc(prefix+"/settings", m.wrap(m.handleGlobalSettings))
 	mux.HandleFunc(prefix+"/npc", m.wrap(m.handleNPC))
+	mux.HandleFunc(prefix+"/bridge/ticket", m.wrap(m.issueBridgeTicket))
+	mux.HandleFunc(prefix+"/npc/code", m.wrap(m.npcBinding))
+	mux.HandleFunc(prefix+"/npc/login", m.wrap(m.npcBinding))
 	mux.HandleFunc(prefix+"/npc/start", m.wrap(m.handleNPCStart))
 	mux.HandleFunc(prefix+"/npc/stop", m.wrap(m.handleNPCStop))
 
@@ -271,6 +283,7 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 	// Projects
 	mux.HandleFunc(prefix+"/projects", m.wrap(m.handleProjects))
 	mux.HandleFunc(prefix+"/projects/", m.wrap(m.handleProjectRoutes))
+	mux.HandleFunc(prefix+"/recent-sessions", m.wrap(m.handleRecentSessions))
 
 	// Cron (global)
 	mux.HandleFunc(prefix+"/cron", m.wrap(m.handleCron))
@@ -300,6 +313,7 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 }
 
 func (m *ManagementServer) Stop() {
+	defer m.local.clear()
 	if m.server != nil {
 		m.server.Close()
 	}
@@ -318,6 +332,12 @@ func (m *ManagementServer) withStaticFallback(apiMux *http.ServeMux) http.Handle
 			return
 		}
 		if m.bridgeServer != nil && r.URL.Path == m.bridgeServer.path {
+			if m.npc != nil && !r.URL.Query().Has("ticket") {
+				if paired, _ := m.npc.authenticateConsole(""); paired {
+					http.Error(w, "bridge ticket required", http.StatusUnauthorized)
+					return
+				}
+			}
 			m.bridgeServer.handleWS(w, r)
 			return
 		}
@@ -362,6 +382,7 @@ func (m *ManagementServer) wrap(handler http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !m.authenticate(r) {
+			w.Header().Set("X-AI-NPC-Auth", "invalid")
 			mgmtError(w, http.StatusUnauthorized, "unauthorized: missing or invalid token")
 			return
 		}
@@ -370,6 +391,14 @@ func (m *ManagementServer) wrap(handler http.HandlerFunc) http.HandlerFunc {
 }
 
 func (m *ManagementServer) authenticate(r *http.Request) bool {
+	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer "+localConsolePrefix) {
+		return m.directConsole(r) && m.local.valid(strings.TrimPrefix(auth, "Bearer "))
+	}
+	if m.npc != nil {
+		if paired, ok := m.npc.authenticateConsole(r.Header.Get("Authorization")); paired {
+			return ok
+		}
+	}
 	if m.token == "" {
 		return true
 	}
@@ -493,7 +522,6 @@ func (m *ManagementServer) handleStatus(w http.ResponseWriter, r *http.Request) 
 		bridgeStatus["last_error"] = m.bridgeServer.LastError()
 		bridgeStatus["port"] = m.bridgeServer.port
 		bridgeStatus["path"] = m.bridgeServer.path
-		bridgeStatus["token"] = m.bridgeServer.token
 		bridgeStatus["token_set"] = m.bridgeServer.token != ""
 	}
 	resp["bridge"] = bridgeStatus
@@ -611,11 +639,12 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 		return
 	}
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	engines := maps.Clone(m.engines)
+	m.mu.RUnlock()
 
-	projects := make([]map[string]any, 0, len(m.engines))
+	projects := make([]map[string]any, 0, len(engines))
 	includeDisabled := r.URL.Query().Get("include_disabled") == "1"
-	for name, e := range m.engines {
+	for name, e := range engines {
 		enabled := e.ApplicationEnabled()
 		if !enabled && !includeDisabled {
 			continue
@@ -626,6 +655,8 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 		}
 
 		sessCount := len(e.sessions.AllSessions())
+		desktop, _ := m.desktopRows(r.Context(), e)
+		sessCount += len(desktop)
 
 		hbEnabled := false
 		if m.heartbeatScheduler != nil {
@@ -756,6 +787,8 @@ func (m *ManagementServer) handleProjectDetail(w http.ResponseWriter, r *http.Re
 
 		allSessions := e.sessions.AllSessions()
 		sessCount := len(allSessions)
+		desktop, _ := m.desktopRows(r.Context(), e)
+		sessCount += len(desktop)
 
 		e.interactiveMu.Lock()
 		keys := make([]string, 0, len(e.interactiveStates))
@@ -803,6 +836,9 @@ func (m *ManagementServer) handleProjectDetail(w http.ResponseWriter, r *http.Re
 			agentMode = am.GetMode()
 		}
 		data["work_dir"] = workDir
+		if m.desktopEnabled(e) {
+			data["desktop_history"] = true
+		}
 		data["agent_mode"] = agentMode
 		if provider, ok := e.agent.(DesktopApplicationProvider); ok && m.projectApplication != nil && provider.DesktopApplicationEndpoint() != "" {
 			data["desktop_application"] = true
@@ -1212,6 +1248,10 @@ func validateWorkspacePath(baseDir, target string) (string, error) {
 // ── Session endpoints ─────────────────────────────────────────
 
 func (m *ManagementServer) handleProjectSessions(w http.ResponseWriter, r *http.Request, projName string, e *Engine, rest string) {
+	if strings.HasPrefix(rest, "desktop-") {
+		m.desktopDetail(w, r, e, projName, rest)
+		return
+	}
 	// sub-routes like /sessions/switch
 	if rest == "switch" {
 		m.handleProjectSessionSwitch(w, r, e)
@@ -1292,7 +1332,12 @@ func (m *ManagementServer) handleProjectSessions(w http.ResponseWriter, r *http.
 			sessions = append(sessions, info)
 		}
 
-		mgmtJSON(w, http.StatusOK, map[string]any{
+		desktop, desktopErr := m.desktopRows(r.Context(), e)
+		for _, thread := range desktop {
+			sessions = append(sessions, desktopRow(e, thread))
+		}
+		sessionJSON(w, r, map[string]any{
+			"partial":     desktopErr != nil,
 			"sessions":    sessions,
 			"active_keys": activeKeys,
 		})
@@ -1389,7 +1434,7 @@ func (m *ManagementServer) handleProjectSessionDetail(w http.ResponseWriter, r *
 			data["chat_type"] = meta.ChatType
 		}
 
-		mgmtJSON(w, http.StatusOK, data)
+		sessionJSON(w, r, data)
 
 	case http.MethodDelete:
 		if e.sessions.DeleteByID(sessionID) {

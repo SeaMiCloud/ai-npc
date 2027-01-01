@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/SeaMiCloud/ai-npc/config"
+	"github.com/SeaMiCloud/ai-npc/core"
 	"github.com/SeaMiCloud/ai-npc/internal/providersync"
 	"golang.org/x/sys/windows"
 )
@@ -101,10 +104,10 @@ func Launch(args []string) error {
 		return cmd.Run()
 	}
 	var openedBrowser bool
-	var displayOrigin, displayToken string
+	var displayOrigin string
 	defer func() {
 		if openedBrowser && !options.noBrowser {
-			keepRemoteConsole(options.state, displayOrigin, displayToken)
+			keepRemoteConsole(options.state, displayOrigin)
 		}
 	}()
 	executable, err := os.Executable()
@@ -131,7 +134,7 @@ func Launch(args []string) error {
 		return fmt.Errorf("Set management.port in %s before using port %d", path, options.port)
 	}
 	origin := "http://127.0.0.1:" + strconv.Itoa(port)
-	displayOrigin, displayToken = origin, cfg.Management.Token
+	displayOrigin = origin
 	if serviceReady(ctx, origin, cfg.Management.Token) {
 		if options.localOnly {
 			return errors.New("AI-NPC is already running. Close it before switching to LocalOnly")
@@ -147,7 +150,7 @@ func Launch(args []string) error {
 				}
 			}
 		}
-		err := showRemote(origin, cfg.Management.Token, options.noBrowser)
+		err := showRemote(port, cfg.Management.Token, options.noBrowser)
 		openedBrowser = err == nil
 		return err
 	}
@@ -168,7 +171,7 @@ func Launch(args []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	err = startRemoteService(ctx, executable, path, origin, cfg.Management.Token, options)
+	err = startRemoteService(ctx, executable, path, port, cfg.Management.Token, options)
 	openedBrowser = err == nil
 	return err
 }
@@ -321,11 +324,10 @@ func serviceReady(ctx context.Context, origin, token string) bool {
 	if token == "" {
 		return false
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/api/v1/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/api/v1/auth/mode", nil)
 	if err != nil {
 		return false
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 	client := http.Client{
 		Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -335,10 +337,15 @@ func serviceReady(ctx context.Context, origin, token string) bool {
 		return false
 	}
 	defer response.Body.Close()
-	return response.StatusCode == http.StatusOK
+	var result struct {
+		OK   bool
+		Data struct{ Mode string }
+	}
+	return response.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&result) == nil && result.OK && result.Data.Mode != ""
 }
 
-func startRemoteService(ctx context.Context, executable, path, origin, token string, options remoteOptions) error {
+func startRemoteService(ctx context.Context, executable, path string, port int, token string, options remoteOptions) error {
+	origin := "http://127.0.0.1:" + strconv.Itoa(port)
 	log, err := os.OpenFile(filepath.Join(options.state, "ai-npc.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
@@ -376,17 +383,20 @@ func startRemoteService(ctx context.Context, executable, path, origin, token str
 	}); err != nil {
 		return fmt.Errorf("%w (see %s)", err, stderr.Name())
 	}
-	return showRemote(origin, token, options.noBrowser)
+	return showRemote(port, token, options.noBrowser)
 }
 
-func showRemote(origin, token string, noBrowser bool) error {
-	fmt.Println("AI-NPC", origin)
+func showRemote(port int, token string, noBrowser bool) error {
+	fmt.Printf("AI-NPC http://127.0.0.1:%d\n", port)
 	if noBrowser {
 		return nil
 	}
-	fmt.Println("Web login token", token)
+	linkURL, err := core.LocalConsoleURL(context.Background(), port, token)
+	if err != nil {
+		return err
+	}
 	shell := windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteW")
-	link := windows.StringToUTF16Ptr(origin + "/chat")
+	link := windows.StringToUTF16Ptr(linkURL)
 	action := windows.StringToUTF16Ptr("open")
 	result, _, _ := shell.Call(0, uintptr(unsafe.Pointer(action)), uintptr(unsafe.Pointer(link)), 0, 0, 1)
 	if result <= 32 {
@@ -429,7 +439,7 @@ func Access(args []string) error {
 
 // An Explorer shortcut owns its console. Hand it to an interactive CMD after
 // startup so it remains readable without keeping the installed EXE open.
-func keepRemoteConsole(state, origin, token string) {
+func keepRemoteConsole(state, origin string) {
 	var pids [2]uint32
 	console := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetConsoleProcessList")
 	count, _, _ := console.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
@@ -449,7 +459,6 @@ func keepRemoteConsole(state, origin, token string) {
 	var mode uint32
 	if windows.GetConsoleMode(windows.Handle(os.Stdout.Fd()), &mode) != nil {
 		fmt.Fprintln(output, "AI-NPC", origin)
-		fmt.Fprintln(output, "Web login token", token)
 	}
 	system, err := windows.GetSystemDirectory()
 	if err != nil {

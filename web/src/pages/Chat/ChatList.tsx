@@ -100,7 +100,9 @@ export default function ChatList() {
                   </div>
 
                   <div className="flex-1 min-h-[2rem] mb-3">
-                    {lastMsg ? (
+                    {latestSession?.desktop_project ? (
+                      <p className="text-xs text-gray-600 dark:text-gray-300 truncate">{latestSession.name}<span className="block truncate text-gray-500">{latestSession.desktop_project}</span></p>
+                    ) : lastMsg ? (
                       <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed">
                         {lastMsg.role === 'user' ? (
                           <User size={10} className="inline mr-1 -mt-0.5 opacity-60" />

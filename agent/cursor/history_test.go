@@ -1,23 +1,20 @@
 package cursor
 
 import (
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
 
 func TestGetSessionHistory_LastMessagesAndUserQuery(t *testing.T) {
-	if _, err := exec.LookPath("sqlite3"); err != nil {
-		t.Skip("sqlite3 is required to build a Cursor chat fixture")
-	}
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 
 	workDir := filepath.Join(home, "project")
@@ -89,6 +86,7 @@ func TestGetSessionHistory_LastMessagesAndUserQuery(t *testing.T) {
 func TestGetSessionHistory_MissingSession(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 
 	a := &Agent{workDir: filepath.Join(home, "project")}
@@ -135,12 +133,16 @@ func writeCursorHistoryFixture(dbPath string, messages []struct {
 		return err
 	}
 
-	sql := "CREATE TABLE meta (key TEXT, value TEXT);\nCREATE TABLE blobs (id TEXT, data BLOB);\n"
-	sql += "INSERT INTO meta (key, value) VALUES ('0', '" + hex.EncodeToString(meta) + "');\n"
+	schema := "CREATE TABLE meta (key TEXT, value TEXT);\nCREATE TABLE blobs (id TEXT, data BLOB);\n"
+	schema += "INSERT INTO meta (key, value) VALUES ('0', '" + hex.EncodeToString(meta) + "');\n"
 	for _, b := range blobs {
-		sql += "INSERT INTO blobs (id, data) VALUES ('" + b.id + "', X'" + hex.EncodeToString(b.body) + "');\n"
+		schema += "INSERT INTO blobs (id, data) VALUES ('" + b.id + "', X'" + hex.EncodeToString(b.body) + "');\n"
 	}
-	cmd := exec.Command("sqlite3", dbPath)
-	cmd.Stdin = strings.NewReader(sql)
-	return cmd.Run()
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec(schema)
+	return err
 }

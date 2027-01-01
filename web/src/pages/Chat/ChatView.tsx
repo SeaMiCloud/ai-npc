@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import {
-  bindExternalSession, createSession, getSession, interruptExternalSession, listSessions, readExternalSession,
+  bindExternalSession, createSession, getSession, interruptExternalSession, listSessions, readExternalSession, resumeDesktopSession,
   type ExternalSessionBinding, type ExternalTurnActivity, type Session, type SessionDetail,
 } from '@/api/sessions';
 import { getProject, type ProjectDetail } from '@/api/projects';
@@ -325,6 +325,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
   // UI state
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [partialHistory, setPartialHistory] = useState(false);
   const [cmdResult, setCmdResult] = useState<CommandResult | null>(null);
 
   const messagesEnd = useRef<HTMLDivElement>(null);
@@ -340,6 +341,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
   // Only use the original session's key when the user explicitly switches via the drawer.
   const webSessionKey = projectName ? `bridge:web-admin:${projectName}` : '';
   const sessionKey = externalMode ? (externalSession?.session_key ?? '')
+    : currentSession?.status_unknown ? currentSession.id
     : userPickedSession && currentSession?.session_key ? currentSession.session_key : webSessionKey;
   sessionKeyRef.current = sessionKey;
 
@@ -398,7 +400,9 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
         else setDrawerOpen(true);
         return;
       }
-      const { sessions: allSessions } = await listSessions(projectName);
+      const { sessions: allSessions, partial } = await listSessions(projectName);
+      setPartialHistory(Boolean(partial));
+      if (!sessionId && project.desktop_history && (partial || allSessions.some(s=>s.desktop_project))) setDrawerOpen(true);
       const sorted = (allSessions || []).sort(
         (a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''),
       );
@@ -454,13 +458,13 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
   }, [cmdResult]);
 
   // Switch to a different session (user explicitly chose from drawer)
-  const switchToSession = useCallback(async (s: Session) => {
+  const switchToSession = useCallback(async (s: Session, resume = false) => {
     if (!projectName) return;
     setDrawerOpen(false);
     setActionError('');
     setLoading(true);
     try {
-      const detail = await getSession(projectName, s.id, 200);
+      const detail = resume ? await resumeDesktopSession(projectName, s.id) : await getSession(projectName, s.id, 200);
       setCurrentSession(detail);
       setUserPickedSession(true);
       pendingCmdRef.current = null;
@@ -600,7 +604,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
         const detail = await getProject(projectName, sessionKey);
         if (active) setProjectStatus({ key: sessionKey, detail });
       } catch {
-        if (active) setProjectStatus(undefined);
+        // Preserve the last confirmed state during transient network failures.
       } finally {
         if (active) timer = setTimeout(refresh, 2500);
       }
@@ -647,10 +651,10 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
   ));
   const canSend = isConnected && !historyOnly && !loading && (!externalMode || Boolean(externalSession));
   const isRunning = turnStarted || detail?.session_busy === true || (externalMode && externalBusy);
-  const activeDirectory = externalMode ? externalSession?.thread.cwd : detail?.work_dir || (mobile ? initialDirectory : undefined);
+  const activeDirectory = externalMode ? externalSession?.thread.cwd : currentSession?.desktop_project || detail?.work_dir || (mobile ? initialDirectory : undefined);
   const sessionTitle = (externalSession?.thread.name !== externalSession?.thread.id && externalSession?.thread.name) || currentSession?.name || t('chat.defaultSession');
-  const mobileStatus = historyOnly ? t('chat.historyOnly') : !isConnected ? t('chat.turnUnknown')
-    : isRunning ? t('chat.turnRunning') : externalSession || detail?.session_busy === false ? t('chat.turnIdle') : t('chat.turnUnknown');
+  const mobileStatus = historyOnly ? t('chat.historyOnly') : isRunning ? t('chat.turnRunning')
+    : externalSession || detail?.session_busy === false ? t('chat.turnIdle') : t('chat.turnUnknown');
 
   const stopCurrentTurn = async () => {
     if (projectName && selectedThreadID && !turnStarted && detail?.session_busy !== true) {
@@ -756,7 +760,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
     setActionError('');
     if (!projectName || externalMode) return;
     listSessions(projectName)
-      .then(({ sessions: updated }) => setSessions(updated))
+      .then(({ sessions: updated, partial }) => {setSessions(updated); setPartialHistory(Boolean(partial));})
       .catch(() => setActionError(t('chat.sessionActionFailed')));
   };
 
@@ -808,7 +812,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
           <span role="status" className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-medium', canSend && isRunning
             ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
             : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300')}>
-            {historyOnly ? t('chat.historyOnly') : isConnected && isRunning ? t('chat.turnRunning') : detail?.session_busy === false ? t('chat.turnIdle') : t('chat.turnUnknown')}
+            {mobileStatus}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -983,7 +987,11 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
         ) : externalMode && !externalSession ? (
           <button type="button" onClick={openSessionDrawer} className="w-full py-3 text-center text-sm text-gray-500">{t('chat.selectThreadHint')}</button>
         ) : historyOnly ? (
-          <p className="px-2 py-3 text-sm text-gray-500 dark:text-gray-400">{t('chat.historyOnlyHint')}</p>
+          <div className="flex flex-wrap justify-between gap-2 items-center px-2 py-3 text-sm text-gray-500 dark:text-gray-400">
+            <span className="min-w-0 truncate" title={currentSession?.desktop_project}>{currentSession?.desktop_project
+              ? t(currentSession.prompts_only ? 'chat.promptsOnly' : 'chat.historyOnly')+' · '+currentSession.desktop_project : t('chat.historyOnlyHint')}</span>
+            {currentSession?.can_resume && <Button size="sm" disabled={!isConnected || loading} onClick={()=>void switchToSession(currentSession,true)}>{t('chat.resumeDesktop')}</Button>}
+          </div>
         ) : !bridgeCfg ? (
           <div className="flex items-center gap-2 px-4 py-3 text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-xl">
             <WifiOff size={14} />
@@ -1011,6 +1019,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
         <ExternalSessionPicker project={projectName} selected={selectedThreadID} onSelect={selectExternalSession} onCreateSession={showExternalSession} onClose={() => setDrawerOpen(false)} />
       )}
       {!externalMode && <SessionDrawer
+        partial={partialHistory}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         sessions={sessions}

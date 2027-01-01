@@ -2,8 +2,24 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-AI-NPC is a cross-platform remote-control service for local coding agents. It lets you control Codex, Cursor and Claude Code from a browser or mobile client while projects continue running on your home computer.
-https://www.seami.cloud
+Use AI-NPC to check running tasks, switch projects and continue Codex, Cursor and Claude Code sessions from a browser or phone. Projects and coding agents run on your computer.
+
+[Download v1.5.1-beta.3 (prerelease)](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.3) · [Release notes](changelogs/v1.5.1-beta.3.md) · [Project website](https://www.seami.cloud/page?code=smcgee)
+
+## Quick start
+
+1. On Windows, download the ZIP for your CPU, extract it and run `ai-npc.exe`. To upgrade, stop the existing service, back up its configuration and replace the executable in place.
+2. The launcher signs you into a local browser tab. You can manage local projects and connection settings while the tunnel is offline. Manually opened URLs, LAN clients and phones still require authentication.
+3. For remote access, choose a connection mode in the system settings. You can leave the tunnel off for local use.
+
+| Mode | Setup | Remote access |
+| --- | --- | --- |
+| Registration | Enter the AIC gateway domain, request a phone or email code, then sign in and link the computer | Sign in at that gateway and open the linked computer while it is online |
+| Bridge | Set the NPS address, VKey and TCP or KCP transport | Use the configured endpoint and the local management token |
+
+New profiles default to registration. Existing bridge settings remain active. Updated gateways support a single verification code for linking. Older gateways may ask for a second code. **Linking replaces the previous device on that account.** The gateway and the local console authenticate separately, so remote users may be prompted twice.
+
+[Connection guide (Chinese)](docs/nps-login.md) · [Desktop history and privacy (Chinese)](docs/desktop-sessions.md)
 
 ## Features
 
@@ -13,7 +29,9 @@ https://www.seami.cloud
 - View live session activity and running status
 - Manage local Cursor and Claude Code applications
 - Enable or disable applications
-- Built-in NPC/NPS tunnel management
+- Monitor incoming and outgoing tunnel traffic and current transfer speed
+- See running tasks first in mobile recent sessions, six per page, with incremental loading after More
+- Browse local Cursor and Claude Code history by project and resume supported sessions through the CLI
 - Platform-specific Codex startup checks
 - Automatic Codex Provider metadata synchronization before startup
 - Mobile Web UI
@@ -21,9 +39,7 @@ https://www.seami.cloud
 
 ## Native mobile clients
 
-AI-NPC includes the source projects for the native mobile clients. They load the
-responsive mobile Web UI from the AI-NPC service and use the same management
-Token as the browser client.
+Mobile clients load the responsive Web interface. Sign-in depends on the endpoint and the configured connection mode.
 
 ### Web interface
 
@@ -42,8 +58,7 @@ enabled and provides controls to disable or add an application.
 
 ![AI-NPC Web application management](upload/images/web/20261221-153909.jpg)
 
-The system page provides the local Web address, Token controls and NPC tunnel
-configuration.
+The system page manages connection modes and tunnel status. This screenshot shows the earlier bridge setup.
 
 ![AI-NPC Web system settings](upload/images/web/20261221-153915.jpg)
 
@@ -84,7 +99,7 @@ On Linux and macOS, start Codex App Server yourself and configure AI-NPC to conn
 
 ## Windows remote control
 
-The Windows release binary is dist/ai-npc.exe.
+Extract the Windows ZIP to a directory writable by your user account.
 
 Launching `ai-npc.exe` without arguments from the release directory starts the
 shared Codex desktop mode automatically. A compatible running Codex session and
@@ -97,11 +112,11 @@ The equivalent explicit command is shown below.
 
 The launcher checks the existing AI-NPC service, verifies the shared Codex App Server and starts or reuses the Codex desktop connection.
 
-Display the access address and Token.
+For manual sign-in in bridge mode, display the endpoint and management token on your own machine.
 
     .\ai-npc.exe access -StateDirectory .
 
-The Web UI also provides Token display and copy controls under system settings.
+The one-time launcher ticket expires after 60 seconds. The local session lasts up to 12 hours in the current tab. Run the launcher again after signing out or restarting the service. Keep launch links, tokens and configuration files private.
 
 ## Codex Provider synchronization
 
@@ -111,28 +126,26 @@ AI-NPC updates session_meta.model_provider in rollout files and threads.model_pr
 
 ## Local configuration
 
-The Windows release directory contains local-only files.
+The launcher generates local configuration on first use. Preserve `config.toml`, `npc-settings.json` and the data directory when upgrading. Restrict access to these files and their backups because they hold management and device credentials.
 
-    dist/
-      ai-npc.exe
-      config.toml
-      npc-settings.json
-      Start-AI-NPC.bat
-
-config.toml keeps the AI-NPC service settings and data directory. npc-settings.json stores the local NPS tunnel settings. These files contain machine-specific access credentials and must stay outside Git.
+Authenticated console users can see desktop history from multiple projects under the current OS account. On shared computers, set `desktop_sessions = false` under the project's `[projects.agent.options]` and restart to disable desktop history for that project.
 
 ## Mobile access
 
-Open the public AI-NPC address in the mobile app or browser and enter the AI-NPC Token from the Windows machine.
+In registration mode, open your configured gateway in the app or mobile browser and sign in with a linked phone number or email address. Keep the computer online and the AI-NPC tunnel connected. If your gateway serves a separate `aic-web/` directory, deploy the matching Web assets there.
 
 The mobile interface includes Overview, Sessions, Scheduled tasks and Settings. Disabled applications are removed from desktop and mobile session lists.
 
 ## Build
 
+Use the Go toolchain specified in go.mod and pnpm 10. Build the embedded Web assets first, then compile from the repository root. This example targets Windows.
+
+    cd web
     pnpm install --frozen-lockfile
     pnpm build
-    go build -tags goolm -o dist/ai-npc.exe ./cmd/ai-npc
-    go test ./internal/providersync
+    cd ..
+    go build -tags goolm -o ai-npc.exe ./cmd/ai-npc
+    go test ./...
 
 ## Repository
 

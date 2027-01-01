@@ -297,6 +297,10 @@ func buildAppendSystemPrompt(agentPrompt, platformPrompt, userAppend string) str
 }
 
 func newClaudeSession(ctx context.Context, workDir, cliBin string, cliExtraArgs []string, cmdArgsFlag string, model, effort, sessionID, mode, systemPrompt, appendSystemPrompt string, allowedTools, disallowedTools []string, pluginDirs []string, extraEnv []string, platformPrompt string, spawnOpts core.SpawnOptions, maxContextTokens int, ctxWindowTokens int, ccDataDir string, lang core.Language, toolResultMaxLen ...int) (*claudeSession, error) {
+	// The editor may have replaced its extension while AI-NPC was running.
+	if !spawnOpts.IsolationMode() {
+		cliBin = resolveExtensionCLI(cliBin)
+	}
 	sessionCtx, cancel := context.WithCancel(ctx)
 	resultLimit := defaultToolResultMaxLen
 	if len(toolResultMaxLen) > 0 && toolResultMaxLen[0] > 0 {

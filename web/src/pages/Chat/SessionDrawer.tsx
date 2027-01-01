@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   X, MessageSquare, Circle, User, Bot, Plus,
@@ -19,6 +20,7 @@ function timeAgo(iso: string): string {
 
 interface Props {
   open: boolean;
+  partial?: boolean;
   onClose: () => void;
   sessions: Session[];
   currentSessionId: string;
@@ -26,8 +28,22 @@ interface Props {
   onNewSession?: () => void;
 }
 
-export default function SessionDrawer({ open, onClose, sessions, currentSessionId, onSelect, onNewSession }: Props) {
+export default function SessionDrawer({ open, partial, onClose, sessions, currentSessionId, onSelect, onNewSession }: Props) {
   const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState<Record<string,boolean>>({});
+  const [limits, setLimits] = useState<Record<string,number>>({});
+  const groups = useMemo(()=>{
+    const result = new Map<string, Session[]>();
+    const match = query.trim().toLocaleLowerCase();
+    for (const item of [...sessions].sort((a,b)=>Number(!!b.busy)-Number(!!a.busy) || (b.updated_at||'').localeCompare(a.updated_at||''))) {
+      const workspace = item.desktop_project || '';
+      if (match && ![workspace,item.name,item.id,item.user_name].some(value=>value?.toLocaleLowerCase().includes(match))) continue;
+      if (!result.has(workspace)) result.set(workspace,[]);
+      result.get(workspace)!.push(item);
+    }
+    return [...result];
+  },[sessions,query]);
 
   return (
     <>
@@ -41,7 +57,7 @@ export default function SessionDrawer({ open, onClose, sessions, currentSessionI
         aria-hidden={!open}
         inert={!open}
         className={cn(
-          'fixed top-0 right-0 h-full w-80 z-50 flex flex-col transition-transform duration-300 ease-out',
+          'fixed top-0 right-0 h-full w-[min(100vw,26rem)] z-50 flex flex-col transition-transform duration-300 ease-out',
           'bg-white/95 backdrop-blur-xl border-l border-gray-200/80 shadow-2xl shadow-black/15',
           'dark:bg-[rgba(15,15,15,0.97)] dark:border-white/[0.08] dark:shadow-black/50',
           open ? 'translate-x-0' : 'invisible translate-x-full',
@@ -71,12 +87,32 @@ export default function SessionDrawer({ open, onClose, sessions, currentSessionI
           </div>
         </div>
 
-        {/* Session list */}
+        <div className="px-4 py-3">
+          <input type="search" value={query} onChange={event=>{setQuery(event.target.value); setExpanded({});}}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-700 bg-transparent text-gray-900 dark:text-gray-100"
+            placeholder={t('chat.findThreads')} aria-label={t('chat.findThreads')} />
+          {partial && <p role="status" className="mt-2 text-xs text-amber-600">{t('dashboard.recentPartial')}</p>}
+        </div>
         <div className="flex-1 overflow-y-auto py-2 px-2">
-          {sessions.length === 0 ? (
+          {groups.length === 0 ? (
             <div className="text-center text-sm text-gray-400 py-8">{t('sessions.noSessions')}</div>
           ) : (
-            sessions.map((s) => {
+            groups.map(([workspace,items],index)=>{
+              const key = 'group:'+workspace;
+              const selected = items.findIndex(item=>item.id===currentSessionId);
+              const show = !workspace || (expanded[key] ?? (!!query || selected>=0 || index===0));
+              const size = Math.max(limits[key] || 20,selected+1);
+              const title = workspace.split(/[\\/]/).filter(Boolean).pop() || workspace;
+              return <section key={key} className="mb-2">
+                {workspace && <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left bg-gray-50 dark:bg-white/5 text-gray-800 dark:text-gray-100" onClick={()=>setExpanded(prev=>({...prev,[key]:!show}))} aria-expanded={show} title={workspace}>
+                  <span aria-hidden>{show?'▾':'▸'}</span>
+                  <span className="flex-1 min-w-0 text-sm font-medium">
+                    <span className="block truncate">{title}</span>
+                    {workspace!==title && <span className="block truncate text-xs font-normal text-gray-500 dark:text-gray-400">{workspace}</span>}
+                  </span>
+                  <Badge>{items.length}</Badge>
+                </button>}
+                {show && items.slice(0,size).map((s) => {
               const isCurrent = s.id === currentSessionId;
               return (
                 <button
@@ -120,10 +156,14 @@ export default function SessionDrawer({ open, onClose, sessions, currentSessionI
 
                   <div className="flex items-center gap-1.5 pl-5">
                     {s.platform && <Badge variant="info" className="text-[9px] px-1 py-0">{s.platform}</Badge>}
-                    <span className="text-[10px] text-gray-400 ml-auto">{s.history_count} msgs</span>
+                    {s.desktop_source && <Badge>{s.desktop_source}</Badge>}
+                    <span className="text-[10px] text-gray-400 ml-auto">{s.status_unknown ? t(s.can_resume ? 'chat.resumeDesktop' : s.prompts_only ? 'chat.promptsOnly' : 'chat.historyOnly') : s.history_count+' msgs'}</span>
                   </div>
                 </button>
               );
+                })}
+                {show && items.length>size && <button className="p-2 w-full text-xs font-medium text-emerald-700 dark:text-accent" type="button" onClick={()=>setLimits(prev=>({...prev,[key]:size+20}))}>{t('chat.moreThreads')} ({items.length-size})</button>}
+              </section>;
             })
           )}
         </div>

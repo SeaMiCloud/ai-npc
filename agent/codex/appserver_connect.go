@@ -175,7 +175,9 @@ func (s *appServerSession) attachThread(threadID string) error {
 	s.stateMu.Lock()
 	revision := s.turnRevision
 	s.stateMu.Unlock()
-	if err := s.request("thread/resume", map[string]any{"threadId": threadID}, &result); err != nil {
+	if err := s.request("thread/resume", map[string]any{"threadId": threadID,
+		"initialTurnsPage": map[string]any{"limit": 4, "itemsView": "notLoaded"},
+	}, &result); err != nil {
 		return fmt.Errorf("codex: attach to shared thread: %w", err)
 	}
 	if result.Thread.ID != threadID {

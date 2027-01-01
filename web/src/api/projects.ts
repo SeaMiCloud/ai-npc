@@ -16,6 +16,7 @@ export interface PlatformConfigInfo {
 }
 
 export interface ProjectDetail {
+  desktop_history?: boolean;
   name: string;
   application_enabled?: boolean;
   agent_type: string;
