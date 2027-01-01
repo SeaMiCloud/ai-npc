@@ -82,6 +82,22 @@ func (a *Agent) scanHistory(ctx context.Context) {
 }
 
 func (a *Agent) readLoaded(ctx context.Context) ([]core.ExternalSession, error) {
+	return a.loadedSessions(ctx, false)
+}
+
+// LiveActivity includes child and ephemeral threads hidden by the history UI.
+func (a *Agent) LiveActivity(ctx context.Context) (map[string]bool, error) {
+	rows, err := a.loadedSessions(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	status := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		status[row.ID] = row.Busy
+	}
+	return status, nil
+}
+func (a *Agent) loadedSessions(ctx context.Context, activity bool) ([]core.ExternalSession, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2200*time.Millisecond)
 	defer cancel()
 	conn, err := openSharedAppServer(ctx, a.appServerConnectURL, "")
@@ -138,6 +154,16 @@ func (a *Agent) readLoaded(ctx context.Context) ([]core.ExternalSession, error) 
 		if thread.ID == "" {
 			return visibleSharedThreads(threads), errors.New("codex: loaded thread metadata incomplete")
 		}
+	}
+	if activity {
+		rows := make([]core.ExternalSession, 0, len(threads))
+		for i, thread := range threads {
+			if thread.ID != ids[i] || (thread.Status.Type != "active" && thread.Status.Type != "idle") {
+				return nil, errors.New("codex: uncertain thread status")
+			}
+			rows = append(rows, thread.externalSession())
+		}
+		return rows, nil
 	}
 	return visibleSharedThreads(threads), nil
 }

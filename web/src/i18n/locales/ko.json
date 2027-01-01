@@ -1,4 +1,25 @@
 {
+  "power": {
+    "title": "세션 종료 후",
+    "hint": "한 번만 실행합니다. AI-NPC 세션, 실행 중인 예약 작업 및 실시간 상태가 있는 외부 세션만 확인합니다. 다른 앱은 감시하지 않으니 파일을 저장하세요.",
+    "sleep": "절전",
+    "hibernate": "최대 절전",
+    "shutdown": "종료",
+    "enable": "한 번 활성화",
+    "cancel": "계획 취소",
+    "confirm": "작업 종료 {{minutes}}분 후 {{action}} 작업을 실행할까요?",
+    "off": "꺼짐",
+    "waiting": "작업 대기 중",
+    "running": "작업 실행 중",
+    "uncertain": "상태 불명. 새 활동까지 일시 중지",
+    "countdown": "완료. {{seconds}}초 후 실행",
+    "executing": "실행 중",
+    "failed": "실패. 권한 및 전원 설정을 확인하세요",
+    "unsupported": "지원되는 작업 없음",
+    "error": "동기화 실패. 새로 고침하세요.",
+    "minutes": "{{minutes}}분",
+    "wake": "네트워크 깨우기 설정"
+  },
   "access": {
     "title": "접속 정보",
     "address": "웹 주소",

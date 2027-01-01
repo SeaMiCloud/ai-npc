@@ -1,4 +1,25 @@
 {
+  "power": {
+    "title": "工作階段結束後",
+    "hint": "僅執行一次。監測 AI-NPC 工作階段、執行中的排程和可讀取即時狀態的外部工作階段。無法偵測其他程式，請先儲存檔案。",
+    "sleep": "待命",
+    "hibernate": "休眠",
+    "shutdown": "關機",
+    "enable": "啟用一次",
+    "cancel": "取消計畫",
+    "confirm": "所有工作結束並等待 {{minutes}} 分鐘後執行「{{action}}」？",
+    "off": "未啟用",
+    "waiting": "等待偵測到工作",
+    "running": "工作執行中",
+    "uncertain": "狀態不明，暫停直到重新偵測到工作",
+    "countdown": "全部完成，{{seconds}} 秒後執行",
+    "executing": "正在執行",
+    "failed": "操作失敗，請檢查系統權限及電源設定",
+    "unsupported": "系統未提供可用操作",
+    "error": "無法同步計畫，請重新整理",
+    "minutes": "{{minutes}} 分鐘",
+    "wake": "設定網路喚醒"
+  },
   "access": {
     "title": "存取網址與 Token",
     "address": "網頁地址",

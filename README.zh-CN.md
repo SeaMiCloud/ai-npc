@@ -4,7 +4,7 @@
 
 AI-NPC 让你从浏览器或手机查看编程任务、切换项目，在原电脑上继续 Codex、Cursor 和 Claude Code 会话。代码、项目目录和代理进程留在电脑上。
 
-[下载 v1.5.1-beta.6 预发布版](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.6) · [版本说明](changelogs/v1.5.1-beta.6.md) · [项目主页](https://www.seami.cloud/page?code=smcgee)
+[下载 v1.5.1-beta.8 预发布版](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.8) · [版本说明](changelogs/v1.5.1-beta.8.md) · [项目主页](https://www.seami.cloud/page?code=smcgee)
 
 ## 快速上手
 
@@ -127,6 +127,8 @@ Windows 额外支持 Codex 桌面启动器、进程检测和 Windows App Server 
 [最近会话](docs/mobile-sessions.md)支持卡片和列表两种布局。运行中的任务优先显示，历史会话在后台补齐。
 
 注册模式下，从 App 或手机浏览器打开配置的网关，使用已绑定的手机号或邮箱登录。电脑需保持在线，且 AI-NPC 隧道需已连接。自建网关需使用支持 SSO 和 Token 入口的 ai-nps，并同步部署配套的 `aic-web/` 静态文件。
+
+「定时任务 → 会话结束后」支持一次性待机、休眠或关机。可执行的操作取决于系统支持和权限。详见[登录有效期与网络唤醒](docs/power-login.md)。
 
 移动端包含概览、会话、定时任务和设置。停用的应用会从桌面端和移动端的会话列表中隐藏。
 

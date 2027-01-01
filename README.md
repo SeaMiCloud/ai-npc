@@ -4,7 +4,9 @@
 
 Use AI-NPC to check running tasks, switch projects and continue Codex, Cursor and Claude Code sessions from a browser or phone. Projects and coding agents run on your computer.
 
-[Download v1.5.1-beta.6 (prerelease)](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.6) · [Release notes](changelogs/v1.5.1-beta.6.md) · [Project website](https://www.seami.cloud/page?code=smcgee)
+[Download v1.5.1-beta.8 (prerelease)](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.8) · [Release notes](changelogs/v1.5.1-beta.8.md) · [Project website](https://www.seami.cloud/page?code=smcgee)
+
+[One-time power actions and network wake (Chinese)](docs/power-login.md) are available under Scheduled tasks. Supported actions depend on the host system. Save files before enabling a plan.
 
 ## Quick start
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.1-beta.8
+
+- Added one-time power actions after monitored sessions and scheduled jobs finish.
+- Replaced native confirmation with an in-app dialog and visible submission status.
+- Added access to gateway wake settings and recovery when a linked device goes offline.
+
+See the [release notes and upgrade instructions](changelogs/v1.5.1-beta.8.md).
+
 ## v1.5.1-beta.6
 
 - Added mobile bridge sign-in with an HTTPS server address, optional encrypted token storage and separate account preferences.

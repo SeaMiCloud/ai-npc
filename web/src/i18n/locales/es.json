@@ -1,4 +1,25 @@
 {
+  "power": {
+    "title": "Al terminar las sesiones",
+    "hint": "Una sola vez. Supervisa sesiones de AI-NPC, tareas programadas en curso y sesiones externas con estado en vivo. Guarda tus archivos. No supervisa otras aplicaciones.",
+    "sleep": "Suspender",
+    "hibernate": "Hibernar",
+    "shutdown": "Apagar",
+    "enable": "Activar una vez",
+    "cancel": "Cancelar plan",
+    "confirm": "¿{{action}} {{minutes}} min después de finalizar las tareas?",
+    "off": "Desactivado",
+    "waiting": "Esperando actividad",
+    "running": "Tareas en curso",
+    "uncertain": "Estado incierto. En pausa hasta detectar actividad",
+    "countdown": "Finalizado. Se ejecutará en {{seconds}} s",
+    "executing": "Ejecutando",
+    "failed": "Error. Revisa permisos y ajustes de energía",
+    "unsupported": "Sin acciones compatibles",
+    "error": "Sin sincronización. Actualiza para verificar el plan.",
+    "minutes": "{{minutes}} min",
+    "wake": "Configurar activación por red"
+  },
   "access": {
     "title": "Datos de acceso",
     "address": "Dirección web",

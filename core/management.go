@@ -41,6 +41,7 @@ type ProjectSettingsUpdate struct {
 // ManagementServer provides an HTTP REST API for external management tools
 // (web dashboards, TUI clients, GUI desktop apps, Mac tray apps, etc.).
 type ManagementServer struct {
+	power       powerSchedule
 	local       localConsole
 	listenHost  string
 	port        int
@@ -287,6 +288,7 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 	mux.HandleFunc(prefix+"/recent-sessions", m.wrap(m.handleRecentSessions))
 
 	// Cron (global)
+	mux.HandleFunc(prefix+"/power", m.wrap(m.handlePower))
 	mux.HandleFunc(prefix+"/cron", m.wrap(m.handleCron))
 	mux.HandleFunc(prefix+"/cron/", m.wrap(m.handleCronByID))
 
@@ -314,6 +316,7 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 }
 
 func (m *ManagementServer) Stop() {
+	m.power.stop(true)
 	defer m.local.clear()
 	if m.server != nil {
 		m.server.Close()

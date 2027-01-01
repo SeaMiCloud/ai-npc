@@ -1,4 +1,4 @@
-# AI-NPC v1.5.1-beta.6 · App 登录配置
+# AI-NPC v1.5.1-beta.8 · App 登录配置
 
 ## 选择登录方式
 

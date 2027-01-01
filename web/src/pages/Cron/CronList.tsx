@@ -1,3 +1,4 @@
+import { PowerAfterSessions } from './PowerAfterSessions';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -180,6 +181,7 @@ export default function CronList() {
   const { t } = useTranslation();
   const [jobs, setJobs] = useState<CronJob[]>([]);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [editJob, setEditJob] = useState<CronJob | null>(null);
@@ -216,6 +218,9 @@ export default function CronList() {
       const [cronData, projData] = await Promise.all([listCronJobs(), listProjects()]);
       setJobs(cronData.jobs || []);
       setProjects(projData.projects || []);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -325,7 +330,11 @@ export default function CronList() {
         <Button onClick={openAdd}><Plus size={16} /> {t('cron.add')}</Button>
       </div>
 
-      {jobs.length === 0 ? (
+      <PowerAfterSessions />
+
+      {loadError ? (
+        <button className="text-amber-600" onClick={fetchData}>{t('power.error')}</button>
+      ) : jobs.length === 0 ? (
         <EmptyState message={t('cron.noJobs')} icon={Clock} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

@@ -51,7 +51,7 @@ class ApiClient {
     const sentToken=this.token;
     for (let attempt = 0; ; attempt++) {
       if (endpoint!==this.endpoint || sentToken!==this.token) throw new ApiError('Session changed',401);
-      const controller = method === 'GET' ? new AbortController() : undefined;
+      const controller = method === 'GET' || (method === 'POST' && path === '/power') ? new AbortController() : undefined;
       const timeout = controller ? setTimeout(() => controller.abort(), 25000) : undefined;
       try {
         return await this.readResponse<T>(await fetch(url, {
@@ -73,6 +73,7 @@ class ApiClient {
   }
 
   private checkAuth(res: Response, sentToken: string) {
+    if (res.status === 503 && sentToken === ssoMarker && sentToken === this.token && res.headers.has('X-AIC-Gateway')) { this.onUnauthorized?.(); }
     if (res.status === 401 && this.onUnauthorized) {
       // Do not clear a newer login when an earlier request finishes late.
       if (sentToken && sentToken === this.token &&

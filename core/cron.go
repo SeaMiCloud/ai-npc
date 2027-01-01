@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -445,6 +446,7 @@ type cronEntry struct {
 
 // CronScheduler runs cron jobs by injecting synthetic messages into engines.
 type CronScheduler struct {
+	inFlight           atomic.Int64
 	store              *CronStore
 	engines            map[string]*Engine // project name → engine
 	entries            map[string]*cronEntry
@@ -897,7 +899,9 @@ func (cs *CronScheduler) runJob(job *CronJob, manual bool) {
 	cs.mu.RUnlock()
 
 	done := make(chan error, 1)
+	cs.inFlight.Add(1)
 	go func() {
+		defer cs.inFlight.Add(-1)
 		err := engine.ExecuteCronJob(job)
 		if errors.Is(err, ErrCronEmptyResponse) {
 			slog.Warn("cron: empty response, retrying job once", "id", job.ID, "manual", manual, "delay", cs.emptyRetryDelay)

@@ -1,4 +1,25 @@
 {
+  "power": {
+    "title": "会话结束后",
+    "hint": "仅执行一次。监测 AI-NPC 会话、运行中的定时任务和可读取实时状态的外部会话。无法检测其他程序，请先保存文件。",
+    "sleep": "待机",
+    "hibernate": "休眠",
+    "shutdown": "关机",
+    "enable": "启用一次",
+    "cancel": "取消计划",
+    "confirm": "确认在所有任务结束并等待 {{minutes}} 分钟后执行「{{action}}」？",
+    "off": "未启用",
+    "waiting": "已启用，等待检测到运行中的任务",
+    "running": "已启用，任务执行中",
+    "uncertain": "状态不确定，暂停计划，需重新检测到任务",
+    "countdown": "全部完成，{{seconds}} 秒后执行",
+    "executing": "正在执行",
+    "failed": "操作失败，请检查系统权限和电源设置",
+    "unsupported": "当前系统未提供可用操作",
+    "error": "无法同步计划，请刷新确认",
+    "minutes": "{{minutes}} 分钟",
+    "wake": "配置网络唤醒"
+  },
   "access": {
     "title": "访问地址与 Token",
     "address": "网页地址",

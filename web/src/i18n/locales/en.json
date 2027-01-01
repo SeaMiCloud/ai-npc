@@ -1,4 +1,25 @@
 {
+  "power": {
+    "title": "After sessions finish",
+    "hint": "Runs once. Monitors AI-NPC sessions, running cron jobs and external sessions with live status. Save your files first. Other programs are not monitored.",
+    "sleep": "Sleep",
+    "hibernate": "Hibernate",
+    "shutdown": "Shut down",
+    "enable": "Enable once",
+    "cancel": "Cancel plan",
+    "confirm": "{{action}} {{minutes}} min after all tasks finish?",
+    "off": "Off",
+    "waiting": "Waiting for activity",
+    "running": "Tasks running",
+    "uncertain": "Status uncertain. Paused until activity is detected again",
+    "countdown": "All done. Executing in {{seconds}} s",
+    "executing": "Executing",
+    "failed": "Failed. Check permissions and power settings",
+    "unsupported": "No supported actions available",
+    "error": "Could not sync. Refresh to verify the plan.",
+    "minutes": "{{minutes}} min",
+    "wake": "Set up network wake"
+  },
   "access": {
     "title": "Access details",
     "address": "Web address",

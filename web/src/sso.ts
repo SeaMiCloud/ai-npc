@@ -31,6 +31,7 @@ export async function startSSO(): Promise<boolean> {
   // Older gateways and direct connections retain their own login mechanisms.
   if (!host || !/^[a-z0-9.-]+$/i.test(host) || response.status === 409) return false;
   home = gatewayBase ? location.origin : 'https://' + host;
+  if (response.status === 503) { location.replace(home + "/?manage=1"); return new Promise<never>(() => {}); }
   if (response.status === 401) {
     location.replace(home + '/');
     return new Promise<never>(() => {});
