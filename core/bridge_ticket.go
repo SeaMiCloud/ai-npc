@@ -30,7 +30,11 @@ func (m *ManagementServer) issueBridgeTicket(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	ticket := rand.Text()
-	bs.tickets[r.Host+"/"+ticket] = now.Add(30 * time.Second)
+	key := r.Host + "/" + ticket
+	if m.appBridgeOrigin(r) && (len(bs.corsOrigins) == 0 || bs.checkOrigin(r)) {
+		key = "portal:" + r.Header.Get("Origin") + "|" + key
+	}
+	bs.tickets[key] = now.Add(30 * time.Second)
 	w.Header().Set("Cache-Control", "no-store")
 	mgmtJSON(w, 200, map[string]string{"ticket": ticket})
 }
@@ -40,12 +44,22 @@ func (bs *BridgeServer) authorizeSocket(r *http.Request) bool {
 		return bs.authenticate(r)
 	}
 	ticket := r.URL.Query().Get("ticket")
-	if ticket == "" || !bs.checkOrigin(r) {
+	if ticket == "" {
 		return false
 	}
 	k := r.Host + "/" + ticket
 	bs.ticketMu.Lock()
 	defer bs.ticketMu.Unlock()
+	// Cross-origin tickets require the exact issuing WebView origin as
+	// well as the target host. Unmatched requests cannot consume them.
+	scoped := "portal:" + r.Header.Get("Origin") + "|" + k
+	if until, ok := bs.tickets[scoped]; ok {
+		delete(bs.tickets, scoped)
+		return time.Now().Before(until)
+	}
+	if !bs.checkOrigin(r) {
+		return false
+	}
 	until := bs.tickets[k]
 	delete(bs.tickets, k)
 	return time.Now().Before(until)

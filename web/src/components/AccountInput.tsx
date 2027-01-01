@@ -47,9 +47,10 @@ type Props = {
   sendDisabled?: boolean;
   onSend: () => void;
   onEdit: () => void;
+  onTypeChange?: (type:AccountType) => void;
 };
 
-export function AccountInput({input, disabled, sendDisabled, onSend, onEdit}: Props) {
+export function AccountInput({input, disabled, sendDisabled, onSend, onEdit, onTypeChange}: Props) {
   const {t} = useTranslation();
   const phone = input.type === 'phone';
   const field = 'block w-full min-w-0 rounded-xl border border-gray-300 dark:border-gray-600 bg-transparent px-3 py-2.5 mt-1 text-base focus:ring-2 focus:ring-accent/50';
@@ -59,7 +60,7 @@ export function AccountInput({input, disabled, sendDisabled, onSend, onEdit}: Pr
         aria-pressed={input.type === type}
         className={'flex-1 rounded-lg px-2 py-2 text-sm ' + (input.type === type
           ? 'bg-white font-semibold shadow-sm dark:bg-gray-800' : 'text-gray-600 dark:text-gray-400')}
-        onClick={() => { if (type !== input.type) { input.setType(type); input.reset(); onEdit(); } }}>
+        onClick={() => { if (type !== input.type) { input.setType(type); input.reset(); onTypeChange?.(type); onEdit(); } }}>
         {t(type === 'phone' ? 'npc.phoneLogin' : 'npc.emailLogin')}
       </button>)}
     </div>

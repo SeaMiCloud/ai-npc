@@ -73,6 +73,9 @@
     "navigation": "내비게이션"
   },
   "dashboard": {
+    "gridLayout": "카드 보기",
+    "listLayout": "목록 보기",
+    "syncHistory": "기록을 불러오는 중…",
     "recentMore": "더 보기",
     "recentPartial": "일부 세션을 새로 고치지 못했습니다.",
     "title": "대시보드",
@@ -250,6 +253,9 @@
     "noAdapters": "브리지 어댑터가 없습니다"
   },
   "npc": {
+    "ssoFailed": "싱글 사인온을 완료하지 못했습니다. 컴퓨터 연결을 확인하세요.",
+    "ssoLogoutFailed": "로그아웃하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
+    "manageGateway": "게이트웨이 계정 관리",
     "noAccount": "계정이 없으신가요?",
     "registerNow": "회원가입",
     "boundLogin": "이 기기에 연결된 전화번호나 이메일로 로그인하세요.",
@@ -320,6 +326,19 @@
     "rawConfig": "원본 설정"
   },
   "login": {
+    "byToken": "토큰",
+    "bridgeHint": "브리지 HTTPS 주소와 AI-NPC 관리 토큰을 입력하세요.",
+    "invalidServer": "HTTPS 주소와 선택 포트만 입력하세요.",
+    "unreachable": "주소, 인증서 및 교차 출처 설정을 확인하세요.",
+    "savedToken": "저장된 토큰을 사용하려면 비워 두세요",
+    "rememberToken": "이 기기에 토큰 저장",
+    "noVault": "안전하게 저장할 수 없습니다. 체크 해제 후 다시 시도하세요.",
+    "method": "로그인 방식",
+    "switch": "로그인 방식 또는 서버 변경",
+    "forget": "저장된 정보 삭제",
+    "protected": "저장됨 · 로그아웃 시 삭제",
+    "thisSession": "이번 세션만",
+    "localAccess": "로컬 인증",
     "title": "AI-NPC 관리 콘솔",
     "subtitle": "AI-NPC 인스턴스에 연결합니다",
     "token": "API 토큰",

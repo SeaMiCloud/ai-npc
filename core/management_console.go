@@ -77,6 +77,9 @@ func (m *ManagementServer) consoleLogout(w http.ResponseWriter, r *http.Request)
 	m.local.revoke(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 	if m.npc != nil {
 		m.npc.mu.Lock()
+		if r.Header.Get("Authorization") == gatewayAuthorization {
+			delete(m.npc.gatewaySessions, gatewayContext(r))
+		}
 		delete(m.npc.consoleSessions, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		m.npc.mu.Unlock()
 	}

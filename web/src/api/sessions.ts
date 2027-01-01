@@ -64,6 +64,7 @@ export interface ExternalSession {
   name: string;
   cwd: string;
   busy: boolean;
+  status_unknown?: boolean;
   history?: SessionDetail['history'];
   activity?: ExternalTurnActivity[];
 }
@@ -106,12 +107,12 @@ export interface RecentSession {
   last_message?: { content: string };
 }
 
-export const listRecentSessions = (cursor?: string) =>
-  api.get<{ sessions: RecentSession[]; next_cursor?: string; partial?: boolean }>(
-    '/recent-sessions', cursor ? { cursor } : undefined,
+export const listRecentSessions = (cursor?: string, limit = 6) =>
+  api.get<{ sessions: RecentSession[]; next_cursor?: string; partial?: boolean; refreshing?: boolean }>(
+    '/recent-sessions', cursor ? { cursor } : {limit:String(limit)},
   );
 export const listExternalSessions = (project: string, cursor?: string) =>
-  api.get<{ sessions: ExternalSession[]; projects?: ExternalProject[]; next_cursor?: string }>(externalSessionsPath(project), cursor ? { cursor } : undefined);
+  api.get<{ sessions: ExternalSession[]; projects?: ExternalProject[]; next_cursor?: string; refreshing?:boolean; partial?:boolean }>(externalSessionsPath(project), cursor ? { cursor } : {index:'1'});
 
 export async function* externalPages(project: string, cursor?: string) {
   const seen = new Set<string>();

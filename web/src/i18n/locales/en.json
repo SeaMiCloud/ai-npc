@@ -73,6 +73,9 @@
     "navigation": "Navigation"
   },
   "dashboard": {
+    "gridLayout": "Card view",
+    "listLayout": "List view",
+    "syncHistory": "Loading session history…",
     "recentMore": "More",
     "recentPartial": "Some sessions could not be refreshed.",
     "title": "Dashboard",
@@ -250,6 +253,9 @@
     "noAdapters": "No bridge adapters"
   },
   "npc": {
+    "ssoFailed": "Single sign-on is unavailable. Check that the computer is online and retry.",
+    "ssoLogoutFailed": "Sign-out did not complete. Check the connection and try again.",
+    "manageGateway": "Manage gateway account",
     "noAccount": "No account yet?",
     "registerNow": "Register now",
     "boundLogin": "Sign in with the phone number or email linked to this device.",
@@ -320,6 +326,19 @@
     "rawConfig": "Raw Config"
   },
   "login": {
+    "byToken": "Token",
+    "bridgeHint": "Enter the HTTPS address of your bridge service and your AI-NPC management token.",
+    "invalidServer": "Use an HTTPS address with an optional port. Omit paths, credentials and query parameters.",
+    "unreachable": "Check the server address, certificate and cross-origin settings.",
+    "savedToken": "Leave blank to use the saved token",
+    "rememberToken": "Remember token on this device",
+    "noVault": "Secure storage is unavailable. Uncheck Remember and retry.",
+    "method": "Sign-in method",
+    "switch": "Change sign-in method or server",
+    "forget": "Forget saved details on this device",
+    "protected": "Saved on this device · cleared on sign-out",
+    "thisSession": "This session only",
+    "localAccess": "Local access",
     "title": "AI-NPC Admin",
     "subtitle": "Connect to your AI-NPC instance",
     "token": "API token",

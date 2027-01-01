@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.1-beta.6
+
+- Added mobile bridge sign-in with an HTTPS server address, optional encrypted token storage and separate account preferences.
+- Added single sign-on for linked devices behind a compatible AIC gateway.
+- Added a list view for recent sessions, live activity checks and a shared background index for Codex history.
+
+See the [release notes and upgrade instructions](changelogs/v1.5.1-beta.6.md).
+
 ## v1.5.1-beta.3
 
 - The desktop launcher can open a local console while the NPS tunnel is offline. Local sessions survive connection mode changes.

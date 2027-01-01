@@ -34,11 +34,12 @@ type recentMessagePreview struct {
 }
 
 type recentSessionSnapshot struct {
-	id      string
-	created time.Time
-	sources map[string][]recentSession
-	rows    []recentSession
-	partial bool
+	id         string
+	created    time.Time
+	sources    map[string][]recentSession
+	rows       []recentSession
+	partial    bool
+	refreshing bool
 }
 
 type recentSessionCache struct {
@@ -48,6 +49,7 @@ type recentSessionCache struct {
 }
 
 type recentSessionPage struct {
+	Refreshing bool            `json:"refreshing,omitempty"`
 	Sessions   []recentSession `json:"sessions"`
 	NextCursor string          `json:"next_cursor,omitempty"`
 	Partial    bool            `json:"partial,omitempty"`
@@ -85,8 +87,14 @@ func (m *ManagementServer) handleRecentSessions(w http.ResponseWriter, r *http.R
 		snapshot = m.refreshRecentSessions(r.Context())
 	}
 
-	end := min(offset+recentPageSize, len(snapshot.rows))
-	page := recentSessionPage{Sessions: snapshot.rows[offset:end], Partial: snapshot.partial}
+	limit := recentPageSize
+	if offset == 0 {
+		if requested, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && requested > limit {
+			limit = min(requested, 600)
+		}
+	}
+	end := min(offset+limit, len(snapshot.rows))
+	page := recentSessionPage{Sessions: snapshot.rows[offset:end], Partial: snapshot.partial, Refreshing: snapshot.refreshing}
 	if page.Sessions == nil {
 		page.Sessions = []recentSession{}
 	}
@@ -107,33 +115,72 @@ func (m *ManagementServer) refreshRecentSessions(ctx context.Context) recentSess
 		previous = cache.pages[0]
 	}
 	cache.mu.Unlock()
-	if time.Since(previous.created) < 15*time.Second {
+	if time.Since(previous.created) < 2*time.Second {
 		return previous
 	}
 
 	m.mu.RLock()
 	engines := maps.Clone(m.engines)
 	m.mu.RUnlock()
-	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	next := recentSessionSnapshot{sources: make(map[string][]recentSession)}
+	type result struct {
+		name                string
+		rows                []recentSession
+		refreshing, partial bool
+		err                 error
+	}
+	completed := make(chan result, len(engines))
+	pending := make(map[string]bool)
 	for project, engine := range engines {
-		rows, err := collectRecentSessions(ctx, project, engine)
-		desktop, desktopErr := m.desktopRows(ctx, engine)
-		if desktopErr != nil {
-			next.partial = true
+		if !engine.ApplicationEnabled() {
+			continue
 		}
-		for _, d := range desktop {
-			rows = append(rows, recentSession{ID: d.key(), Project: project, Name: d.Name, UpdatedAt: d.Updated, StatusUnknown: true, DesktopProject: d.Workspace})
-		}
-		if err != nil {
-			next.partial = true
-			slog.Debug("recent sessions source unavailable", "project", project, "error", err)
-			if saved, ok := previous.sources[project]; ok {
-				rows = saved
+		pending[project] = true
+		go func() {
+			var r result
+			r.name = project
+			if idx, ok := engine.agent.(ExternalSessionIndexer); ok {
+				if external, ok := engine.agent.(ExternalSessionProvider); ok && external.ExternalSessionsEnabled() {
+					page, err := idx.ListExternalIndex(ctx)
+					r.rows = externalRecentRows(project, page.Sessions)
+					r.err, r.refreshing, r.partial = err, page.Refreshing, page.Partial
+					completed <- r
+					return
+				}
 			}
+			r.rows, r.err = collectRecentSessions(ctx, project, engine)
+			desktop, err := m.desktopRows(ctx, engine)
+			if err != nil {
+				r.partial = true
+			}
+			for _, d := range desktop {
+				r.rows = append(r.rows, recentSession{ID: d.key(), Project: project, Name: d.Name, UpdatedAt: d.Updated, StatusUnknown: true, DesktopProject: d.Workspace})
+			}
+			completed <- r
+		}()
+	}
+	for len(pending) > 0 {
+		select {
+		case r := <-completed:
+			delete(pending, r.name)
+			next.refreshing = next.refreshing || r.refreshing
+			next.partial = next.partial || r.partial || r.err != nil
+			if r.err != nil {
+				slog.Debug("recent sessions source unavailable", "project", r.name, "error", r.err)
+				r.rows = mergeRecentFallback(r.rows, previous.sources[r.name])
+			}
+			next.sources[r.name] = r.rows
+		case <-ctx.Done():
+			next.partial = true
+			for name := range pending {
+				next.sources[name] = mergeRecentFallback(nil, previous.sources[name])
+			}
+			pending = nil
 		}
-		next.sources[project] = rows
+	}
+	for _, rows := range next.sources {
 		next.rows = append(next.rows, rows...)
 	}
 	sort.Slice(next.rows, func(i, j int) bool {
@@ -150,12 +197,15 @@ func (m *ManagementServer) refreshRecentSessions(ctx context.Context) recentSess
 		return a.ID < b.ID
 	})
 
+	if ctx.Err() == context.Canceled {
+		return next
+	}
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	next.id, next.created = rand.Text(), time.Now()
 	cache.pages = append([]recentSessionSnapshot{next}, cache.pages...)
-	if len(cache.pages) > 12 {
-		cache.pages = cache.pages[:12:12]
+	if len(cache.pages) > 36 {
+		cache.pages = cache.pages[:36:36]
 	}
 	return next
 }
@@ -163,21 +213,7 @@ func (m *ManagementServer) refreshRecentSessions(ctx context.Context) recentSess
 func collectRecentSessions(ctx context.Context, project string, engine *Engine) ([]recentSession, error) {
 	if provider, ok := engine.agent.(ExternalSessionProvider); ok && provider.ExternalSessionsEnabled() {
 		threads, err := recentExternalThreads(ctx, provider)
-		byID := make(map[string]recentSession, len(threads))
-		for _, thread := range threads {
-			row := byID[thread.ID]
-			updated := time.Unix(thread.UpdatedAt, 0)
-			if row.ID == "" || updated.After(row.UpdatedAt) {
-				row = recentSession{ID: thread.ID, Project: project, Name: thread.Name, UpdatedAt: updated, Busy: row.Busy}
-			}
-			row.Busy = row.Busy || thread.Busy
-			byID[thread.ID] = row
-		}
-		rows := make([]recentSession, 0, len(byID))
-		for _, row := range byID {
-			rows = append(rows, row)
-		}
-		return rows, err
+		return externalRecentRows(project, threads), err
 	}
 	keys, active := engine.sessions.SessionKeyMap()
 	engine.interactiveMu.Lock()
@@ -230,4 +266,41 @@ func recentExternalThreads(ctx context.Context, provider ExternalSessionProvider
 		}
 	}
 	return rows, nil
+}
+
+func externalRecentRows(project string, threads []ExternalSession) []recentSession {
+	rows := make([]recentSession, 0, len(threads))
+	known := make(map[string]int, len(threads))
+	for _, thread := range threads {
+		row := recentSession{ID: thread.ID, Project: project, Name: thread.Name, UpdatedAt: time.Unix(thread.UpdatedAt, 0), Busy: thread.Busy, StatusUnknown: thread.StatusUnknown}
+		if i, ok := known[row.ID]; ok {
+			old := rows[i]
+			if old.UpdatedAt.After(row.UpdatedAt) {
+				row = old
+			}
+			row.Busy = old.Busy || thread.Busy
+			rows[i] = row
+		} else {
+			known[row.ID] = len(rows)
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// Only reuse missing entries. A partial refresh must never overwrite current
+// activity with stale flags, or present unverifiable activity as idle.
+func mergeRecentFallback(fresh, saved []recentSession) []recentSession {
+	seen := make(map[string]bool, len(fresh))
+	for _, row := range fresh {
+		seen[row.ID] = true
+	}
+	for _, row := range saved {
+		if seen[row.ID] {
+			continue
+		}
+		row.Busy, row.Live, row.Active, row.StatusUnknown = false, false, false, true
+		fresh = append(fresh, row)
+	}
+	return fresh
 }

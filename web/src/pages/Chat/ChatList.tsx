@@ -1,14 +1,15 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { MessageSquare, Bot, User, Circle, ArrowRight } from 'lucide-react';
+import { MessageSquare, Circle, ArrowRight } from 'lucide-react';
 import { Card, EmptyState, Badge } from '@/components/ui';
-import { listProjects, type ProjectSummary } from '@/api/projects';
-import { listSessions, type Session } from '@/api/sessions';
+import type { ProjectSummary } from '@/api/projects';
+import api from '@/api/client';
+import type { RecentSession } from '@/api/sessions';
 
 interface ChatEntry {
   project: ProjectSummary;
-  latestSession: Session | null;
+  latestSession: RecentSession | null;
 }
 
 function timeAgo(iso: string, t: (k: string) => string): string {
@@ -27,48 +28,45 @@ export default function ChatList() {
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { projects: projs } = await listProjects();
-      if (!projs?.length) {
-        setEntries([]);
-        return;
-      }
-      const results = await Promise.all(
-        projs.map(async (p) => {
-          try {
-            const { sessions } = await listSessions(p.name);
-            const sorted = (sessions || []).sort(
-              (a, b) => (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || ''),
-            );
-            return { project: p, latestSession: sorted[0] || null };
-          } catch {
-            return { project: p, latestSession: null };
-          }
-        }),
-      );
-      results.sort((a, b) => {
-        const ta = a.latestSession?.updated_at || a.latestSession?.created_at || '';
-        const tb = b.latestSession?.updated_at || b.latestSession?.created_at || '';
-        return tb.localeCompare(ta);
-      });
-      setEntries(results);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const [error, setError] = useState(false);
+  const [partial, setPartial] = useState(false);
   useEffect(() => {
-    fetchData();
-    const handler = () => fetchData();
-    window.addEventListener('cc:refresh', handler);
-    window.addEventListener('focus', handler);
-    return () => {
-      window.removeEventListener('cc:refresh', handler);
-      window.removeEventListener('focus', handler);
+    let active = true, pending = false;
+    let timer: number;
+    const load = async () => {
+      if (pending || !active || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      let delay = 15000;
+      try {
+        const result = await api.get<{projects: (ProjectSummary & {latest_session?:RecentSession})[]; refreshing?: boolean; partial?: boolean}>('/projects',{preview:'1'});
+        if (!active) return;
+        const rows = (result.projects ?? []).map(project => ({project,latestSession:project.latest_session ?? null}));
+        rows.sort((a,b) => Number(!!b.latestSession?.busy)-Number(!!a.latestSession?.busy) ||
+          (Date.parse(b.latestSession?.updated_at ?? '')||0)-(Date.parse(a.latestSession?.updated_at ?? '')||0));
+        setEntries(rows);
+        setError(false);
+        setPartial(!!result.partial);
+        if (result.refreshing || result.partial) delay=4000;
+      } catch {
+        if (active) setError(true);
+      } finally {
+        pending = false;
+        if (active) {setLoading(false);timer=window.setTimeout(load,delay);}
+      }
     };
-  }, [fetchData]);
+    void load();
+    window.addEventListener('cc:refresh', load);
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      active=false;
+      clearTimeout(timer);
+      window.removeEventListener('cc:refresh',load);
+      window.removeEventListener('focus',load);
+      document.removeEventListener('visibilitychange',load);
+    };
+  }, []);
 
   if (loading && entries.length === 0) {
     return <div className="flex items-center justify-center h-64 text-gray-400 animate-pulse">Loading...</div>;
@@ -78,14 +76,15 @@ export default function ChatList() {
     <div className="animate-fade-in space-y-4 ">
       <h2 className="text-lg font-bold text-gray-900 dark:text-white">{t('nav.chat')}</h2>
 
+      {(partial || error) && <p role="status" className="text-xs text-amber-600">{t('dashboard.recentPartial')}</p>}
       {entries.length === 0 ? (
         <EmptyState message={t('chat.noChats')} icon={MessageSquare} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {entries.map(({ project, latestSession }) => {
-            const hasLive = latestSession?.live;
+            const hasLive = latestSession?.busy || latestSession?.live;
             const lastMsg = latestSession?.last_message;
-            const ts = latestSession?.updated_at || latestSession?.created_at || '';
+            const ts = latestSession?.updated_at || '';
 
             return (
               <Link key={project.name} to={`/chat/${project.name}`}>
@@ -102,13 +101,10 @@ export default function ChatList() {
                   <div className="flex-1 min-h-[2rem] mb-3">
                     {latestSession?.desktop_project ? (
                       <p className="text-xs text-gray-600 dark:text-gray-300 truncate">{latestSession.name}<span className="block truncate text-gray-500">{latestSession.desktop_project}</span></p>
+                    ) : latestSession?.name ? (
+                      <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">{latestSession.name}</p>
                     ) : lastMsg ? (
                       <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed">
-                        {lastMsg.role === 'user' ? (
-                          <User size={10} className="inline mr-1 -mt-0.5 opacity-60" />
-                        ) : (
-                          <Bot size={10} className="inline mr-1 -mt-0.5 opacity-60" />
-                        )}
                         {lastMsg.content.replace(/\n/g, ' ').slice(0, 120)}
                       </p>
                     ) : (

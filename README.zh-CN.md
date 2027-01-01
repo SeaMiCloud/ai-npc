@@ -4,7 +4,7 @@
 
 AI-NPC 让你从浏览器或手机查看编程任务、切换项目，在原电脑上继续 Codex、Cursor 和 Claude Code 会话。代码、项目目录和代理进程留在电脑上。
 
-[下载 v1.5.1-beta.3 预发布版](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.3) · [版本说明](changelogs/v1.5.1-beta.3.md) · [项目主页](https://www.seami.cloud/page?code=smcgee)
+[下载 v1.5.1-beta.6 预发布版](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.6) · [版本说明](changelogs/v1.5.1-beta.6.md) · [项目主页](https://www.seami.cloud/page?code=smcgee)
 
 ## 快速上手
 
@@ -17,7 +17,7 @@ AI-NPC 让你从浏览器或手机查看编程任务、切换项目，在原电�
 | 注册模式 | 填写 AIC 网关域名，选择手机或邮箱，获取验证码，点击「登录并绑定」 | 在同一网关登录，进入绑定的在线电脑 |
 | 桥接模式 | 填写 NPS 地址、VKey 和 TCP 或 KCP 协议 | 使用配置好的访问地址和本机管理令牌 |
 
-新配置默认使用注册模式，已有桥接配置继续生效。新版网关支持一次验证码绑定，旧网关可能要求第二次验证。**绑定会替换该账号原有的设备。** 网关登录和本机管理台登录分别验证，远程访问时可能再次要求验证码。
+新配置默认使用注册模式，已有桥接配置继续生效。新版网关支持一次验证码绑定，旧网关可能要求第二次验证。**绑定会替换该账号原有的设备。** 升级两端后可使用[单点登录](docs/sso.md)，在网关验证一次即可进入已绑定的在线电脑。直连管理台仍须认证。
 
 [连接与登录指南](docs/nps-login.md) · [桌面会话的来源与可见范围](docs/desktop-sessions.md)
 
@@ -122,7 +122,11 @@ Windows 额外支持 Codex 桌面启动器、进程检测和 Windows App Server 
 
 ## 手机访问
 
-注册模式下，从 App 或手机浏览器打开配置的网关，使用已绑定的手机号或邮箱登录。电脑需保持在线，且 AI-NPC 隧道需已连接。自建网关如单独提供 `aic-web/`，请同步部署相应版本的 Web 静态文件。
+在[移动端登录设置](docs/mobile-login.md)里选择手机、邮箱或 Token。桥接模式需要 HTTPS 服务地址和 AI-NPC 管理令牌。只在个人设备上勾选「记住 Token」。更换服务地址时，请重新输入对应的令牌。
+
+[最近会话](docs/mobile-sessions.md)支持卡片和列表两种布局。运行中的任务优先显示，历史会话在后台补齐。
+
+注册模式下，从 App 或手机浏览器打开配置的网关，使用已绑定的手机号或邮箱登录。电脑需保持在线，且 AI-NPC 隧道需已连接。自建网关需使用支持 SSO 和 Token 入口的 ai-nps，并同步部署配套的 `aic-web/` 静态文件。
 
 移动端包含概览、会话、定时任务和设置。停用的应用会从桌面端和移动端的会话列表中隐藏。
 

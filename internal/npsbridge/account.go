@@ -18,6 +18,7 @@ func (t *Traffic) accountSession(parent context.Context, server, key, target str
 		return errors.New("invalid account gateway")
 	}
 	cfg.Header.Set("Authorization", "Bearer "+key)
+	cfg.Header.Set("X-AIC-SSO", "1")
 	dial, cancelDial := context.WithTimeout(parent, timeout)
 	ws, err := cfg.DialContext(dial)
 	cancelDial()

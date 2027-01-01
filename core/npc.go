@@ -92,6 +92,7 @@ type NPCManager struct {
 	run              NPCClient
 	traffic          func() (uint64, uint64)
 	consoleSessions  map[string]time.Time
+	gatewaySessions  map[string]time.Time
 	consoleSlots     chan struct{}
 	localServicePort int
 }
@@ -212,6 +213,7 @@ func (m *NPCManager) persistLocked(s npcSettings) error {
 	}
 	if s.Account != m.settings.Account || s.Device != m.settings.Device || s.accountHost() != m.settings.accountHost() {
 		m.consoleSessions = nil
+		m.gatewaySessions = nil
 	}
 	m.settings = s
 	return nil

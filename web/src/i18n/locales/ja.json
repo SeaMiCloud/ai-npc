@@ -73,6 +73,9 @@
     "navigation": "ナビゲーション"
   },
   "dashboard": {
+    "gridLayout": "カード表示",
+    "listLayout": "リスト表示",
+    "syncHistory": "履歴を読み込み中…",
     "recentMore": "もっと見る",
     "recentPartial": "一部のセッションを更新できませんでした。",
     "title": "ダッシュボード",
@@ -250,6 +253,9 @@
     "noAdapters": "ブリッジアダプターがありません"
   },
   "npc": {
+    "ssoFailed": "シングルサインオンに失敗しました。端末の接続を確認してください。",
+    "ssoLogoutFailed": "ログアウトできませんでした。接続を確認して再試行してください。",
+    "manageGateway": "ゲートウェイアカウント管理",
     "noAccount": "アカウントをお持ちでない方は",
     "registerNow": "新規登録",
     "boundLogin": "この端末に紐づけた電話番号またはメールアドレスでログインしてください。",
@@ -320,6 +326,19 @@
     "rawConfig": "生の設定"
   },
   "login": {
+    "byToken": "Token",
+    "bridgeHint": "接続先の HTTPS アドレスと AI-NPC 管理トークンを入力してください。",
+    "invalidServer": "HTTPS アドレスと任意のポートを指定し、パスやクエリを除いてください。",
+    "unreachable": "アドレス、証明書、クロスオリジン設定を確認してください。",
+    "savedToken": "空欄で保存済みトークンを使用",
+    "rememberToken": "この端末にトークンを保存",
+    "noVault": "安全に保存できません。チェックを外して再試行してください。",
+    "method": "ログイン方法",
+    "switch": "ログイン方法や接続先を変更",
+    "forget": "保存情報を削除",
+    "protected": "保存済み・ログアウト時に削除",
+    "thisSession": "今回のみ",
+    "localAccess": "ローカル認証",
     "title": "AI-NPC 管理コンソール",
     "subtitle": "AI-NPC インスタンスに接続",
     "token": "API トークン",

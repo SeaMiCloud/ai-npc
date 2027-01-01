@@ -65,7 +65,7 @@ func (thread sharedThread) externalSession() core.ExternalSession {
 	if len(title) > 140 {
 		name = string(title[:139]) + "…"
 	}
-	result := core.ExternalSession{ID: thread.ID, ProjectID: thread.ProjectID, UpdatedAt: thread.UpdatedAt, Name: name, Cwd: thread.Cwd, Busy: thread.Status.Type == "active"}
+	result := core.ExternalSession{ID: thread.ID, ProjectID: thread.ProjectID, UpdatedAt: thread.UpdatedAt, Name: name, Cwd: thread.Cwd, Busy: thread.Status.Type == "active", StatusUnknown: thread.Status.Type == "" || thread.Status.Type == "systemError"}
 	for _, turn := range thread.Turns {
 		result.Busy = result.Busy || turn.Status == "inProgress"
 		for _, item := range turn.Items {

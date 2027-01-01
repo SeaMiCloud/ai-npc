@@ -79,12 +79,12 @@ export interface WorkspaceBinding {
 
 export const listAgentTypes = () => api.get<{ agents: string[]; platforms: string[] }>('/agents');
 
-export const listProjects = (includeDisabled = false) =>
-  api.get<{ projects: ProjectSummary[] }>('/projects', includeDisabled ? { include_disabled: '1' } : undefined);
+export const listProjects = (includeDisabled = false, light = false) =>
+  api.get<{ projects: ProjectSummary[] }>('/projects', includeDisabled ? { include_disabled: '1' } : light ? {light:'1'} : undefined);
 export const setApplicationEnabled = (name: string, enabled: boolean) =>
   api.put<{ enabled: boolean }>(`/projects/${encodeURIComponent(name)}/application-enabled`, { enabled });
-export const getProject = (name: string, sessionKey?: string) =>
-  api.get<ProjectDetail>(`/projects/${encodeURIComponent(name)}`, sessionKey ? { session_key: sessionKey } : undefined);
+export const getProject = (name: string, sessionKey?: string, light = false) =>
+  api.get<ProjectDetail>(`/projects/${encodeURIComponent(name)}`, sessionKey ? { session_key: sessionKey } : light ? {light:'1'} : undefined);
 export const updateProject = (name: string, body: ProjectSettingsUpdate) => api.patch(`/projects/${name}`, body);
 
 export const addPlatformToProject = (projectName: string, body: {

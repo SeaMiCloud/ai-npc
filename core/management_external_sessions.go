@@ -36,14 +36,15 @@ type ExternalProjectAssigner interface {
 }
 
 type ExternalSession struct {
-	ID        string                 `json:"id"`
-	ProjectID string                 `json:"project_id,omitempty"`
-	UpdatedAt int64                  `json:"updated_at,omitempty"`
-	Name      string                 `json:"name"`
-	Cwd       string                 `json:"cwd"`
-	Busy      bool                   `json:"busy"`
-	History   []HistoryEntry         `json:"history,omitempty"`
-	Activity  []ExternalTurnActivity `json:"activity,omitempty"`
+	StatusUnknown bool                   `json:"status_unknown,omitempty"`
+	ID            string                 `json:"id"`
+	ProjectID     string                 `json:"project_id,omitempty"`
+	UpdatedAt     int64                  `json:"updated_at,omitempty"`
+	Name          string                 `json:"name"`
+	Cwd           string                 `json:"cwd"`
+	Busy          bool                   `json:"busy"`
+	History       []HistoryEntry         `json:"history,omitempty"`
+	Activity      []ExternalTurnActivity `json:"activity,omitempty"`
 }
 
 // ExternalActivityProvider exposes sanitized activity from an external runtime.
@@ -90,7 +91,14 @@ type ExternalProject struct {
 	Roots []string `json:"roots"`
 }
 
+// ExternalSessionIndexer separates live metadata from slower history discovery.
+type ExternalSessionIndexer interface {
+	ListExternalIndex(context.Context) (ExternalSessionPage, error)
+}
+
 type ExternalSessionPage struct {
+	Refreshing bool              `json:"refreshing,omitempty"`
+	Partial    bool              `json:"partial,omitempty"`
 	Projects   []ExternalProject `json:"projects,omitempty"`
 	Sessions   []ExternalSession `json:"sessions"`
 	NextCursor string            `json:"next_cursor,omitempty"`
@@ -187,14 +195,20 @@ func (m *ManagementServer) handleExternalSessions(w http.ResponseWriter, r *http
 			return
 		}
 		cursor := r.URL.Query().Get("cursor")
-		page, err := provider.ListExternalSessions(r.Context(), cursor)
+		var page ExternalSessionPage
+		var err error
+		if idx, ok := provider.(ExternalSessionIndexer); ok && cursor == "" && r.URL.Query().Get("index") == "1" {
+			page, err = idx.ListExternalIndex(r.Context())
+		} else {
+			page, err = provider.ListExternalSessions(r.Context(), cursor)
+		}
 		if err != nil {
 			mgmtError(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		if drafts, ok := e.agent.(ExternalDraftReader); ok {
 			ids := e.sessions.externalDraftIDs(page.Sessions)
-			if cursor == "" && len(ids) > 0 {
+			if cursor == "" && !page.Refreshing && len(ids) > 0 {
 				page.Sessions = append(drafts.ReadExternalDrafts(r.Context(), ids), page.Sessions...)
 			}
 		}

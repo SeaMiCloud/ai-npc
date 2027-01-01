@@ -14,7 +14,7 @@ AI-NPC application name.
 
 ## Service connection
 
-The clients open the mobile Web interface at `https://aic.seami.cloud/`. In registration mode, sign in with a linked phone number or email address. The local console may require a separate verification code. Direct bridge access uses the management token. The desktop launcher's automatic authorization only works on the local computer.
+The clients open the mobile Web interface at `https://aic.seami.cloud/`. In registration mode, sign in with a linked phone number or email address. With an updated AIC gateway and AI-NPC, one code grants access to the linked computer through the gateway. For bridge access, select Token and enter the HTTPS service address and AI-NPC management token. The WebView loads its UI from the gateway and connects to the selected service for API and WebSocket requests. See [mobile login profiles](../docs/mobile-login.md). The desktop launcher's automatic authorization only works on the local computer.
 
 The computer and tunnel must be online, and the device must trust the gateway's HTTPS certificate.
 

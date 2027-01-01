@@ -4,7 +4,7 @@
 
 Use AI-NPC to check running tasks, switch projects and continue Codex, Cursor and Claude Code sessions from a browser or phone. Projects and coding agents run on your computer.
 
-[Download v1.5.1-beta.3 (prerelease)](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.3) · [Release notes](changelogs/v1.5.1-beta.3.md) · [Project website](https://www.seami.cloud/page?code=smcgee)
+[Download v1.5.1-beta.6 (prerelease)](https://github.com/SeaMiCloud/ai-npc/releases/tag/v1.5.1-beta.6) · [Release notes](changelogs/v1.5.1-beta.6.md) · [Project website](https://www.seami.cloud/page?code=smcgee)
 
 ## Quick start
 
@@ -17,7 +17,7 @@ Use AI-NPC to check running tasks, switch projects and continue Codex, Cursor an
 | Registration | Enter the AIC gateway domain, request a phone or email code, then sign in and link the computer | Sign in at that gateway and open the linked computer while it is online |
 | Bridge | Set the NPS address, VKey and TCP or KCP transport | Use the configured endpoint and the local management token |
 
-New profiles default to registration. Existing bridge settings remain active. Updated gateways support a single verification code for linking. Older gateways may ask for a second code. **Linking replaces the previous device on that account.** The gateway and the local console authenticate separately, so remote users may be prompted twice.
+New profiles default to registration. Existing bridge settings remain active. Updated gateways support a single verification code for linking. Older gateways may ask for a second code. **Linking replaces the previous device on that account.** With both ends updated, [single sign-on](docs/sso.md) takes an authenticated gateway user directly to the linked computer. Direct console access still requires authentication.
 
 [Connection guide (Chinese)](docs/nps-login.md) · [Desktop history and privacy (Chinese)](docs/desktop-sessions.md)
 
@@ -132,7 +132,11 @@ Authenticated console users can see desktop history from multiple projects under
 
 ## Mobile access
 
-In registration mode, open your configured gateway in the app or mobile browser and sign in with a linked phone number or email address. Keep the computer online and the AI-NPC tunnel connected. If your gateway serves a separate `aic-web/` directory, deploy the matching Web assets there.
+Choose phone, email or Token in the [mobile sign-in settings](docs/mobile-login.md). Bridge mode requires the HTTPS server address and AI-NPC management token. Save a token only on a trusted device. Changing the address requires a new token entry.
+
+[Recent sessions](docs/mobile-sessions.md) support cards and a list view. Running tasks appear first while history loads in the background.
+
+In registration mode, open your configured gateway in the app or mobile browser and sign in with a linked phone number or email address. Keep the computer online and the AI-NPC tunnel connected. Self-hosted gateways must run a compatible ai-nps build for SSO and Token sign-in, with matching assets deployed in `aic-web/`.
 
 The mobile interface includes Overview, Sessions, Scheduled tasks and Settings. Disabled applications are removed from desktop and mobile session lists.
 

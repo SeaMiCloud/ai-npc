@@ -823,7 +823,8 @@ func (bs *BridgeServer) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	// Use a custom upgrader with origin checking
 	upgrader := websocket.Upgrader{
-		CheckOrigin: bs.checkOrigin,
+		// authorizeSocket has already verified the origin of a one-use ticket.
+		CheckOrigin: func(req *http.Request) bool { return req.URL.Query().Has("ticket") || bs.checkOrigin(req) },
 	}
 
 	conn, err := upgrader.Upgrade(w, r, nil)

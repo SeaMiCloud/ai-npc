@@ -381,7 +381,7 @@ export default function ChatView({ mobile = false }: { mobile?: boolean }) {
     if (!projectName) return;
     setLoading(true);
     try {
-      const [project, cfg] = await Promise.all([getProject(projectName), fetchBridgeConfig()]);
+      const [project, cfg] = await Promise.all([getProject(projectName, undefined, true), fetchBridgeConfig()]);
       setApplicationDisabled(project.application_enabled === false);
       if (project.application_enabled === false) {
         setDrawerOpen(false);

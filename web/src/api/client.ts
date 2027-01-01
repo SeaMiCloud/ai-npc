@@ -1,14 +1,29 @@
 import { gatewayBase } from '@/gateway';
-const API_BASE = gatewayBase + '/api/v1';
+import { ssoMarker } from '@/sso';
+import {bridgeApp} from '@/profiles';
 
 export const isLocalSession = (token:string) => token.startsWith('npc-local-');
 type UnauthorizedHandler = () => void;
 
 class ApiClient {
   private token: string = '';
+  private endpoint = '';
+  private apiBase() {
+    if (bridgeApp && !this.endpoint) throw new ApiError('No bridge server selected',400);
+    return (this.endpoint || gatewayBase) + '/api/v1';
+  }
+
+  socketUrl(path: string) {
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw Error('Invalid bridge path');
+    const url=new URL(this.endpoint || window.location.origin);
+    url.protocol=url.protocol==='https:'?'wss:':'ws:';
+    url.pathname=(this.endpoint ? '' : gatewayBase)+path;
+    return url.toString();
+  }
   private onUnauthorized?: UnauthorizedHandler;
 
-  setToken(token: string) {
+  setToken(token: string, endpoint = '') {
+    this.endpoint = endpoint;
     this.token = token;
   }
 
@@ -27,19 +42,22 @@ class ApiClient {
   }
 
   async request<T = any>(method: string, path: string, body?: any, params?: Record<string, string>): Promise<T> {
-    let url = `${API_BASE}${path}`;
+    let url = this.apiBase()+path;
     if (params) {
       const qs = new URLSearchParams(params).toString();
       if (qs) url += `?${qs}`;
     }
+    const endpoint=this.endpoint;
+    const sentToken=this.token;
     for (let attempt = 0; ; attempt++) {
+      if (endpoint!==this.endpoint || sentToken!==this.token) throw new ApiError('Session changed',401);
       const controller = method === 'GET' ? new AbortController() : undefined;
       const timeout = controller ? setTimeout(() => controller.abort(), 25000) : undefined;
       try {
-        const sentToken = this.token;
         return await this.readResponse<T>(await fetch(url, {
           method,
           headers: this.headers(),
+          ...(endpoint ? {credentials:'omit' as const,redirect:'error' as const,referrerPolicy:'no-referrer' as const} : {}),
           body: body ? JSON.stringify(body) : undefined,
           signal: controller?.signal,
         }), sentToken);
@@ -58,7 +76,7 @@ class ApiClient {
     if (res.status === 401 && this.onUnauthorized) {
       // Do not clear a newer login when an earlier request finishes late.
       if (sentToken && sentToken === this.token &&
-          (!isLocalSession(sentToken) || res.headers.get('X-AI-NPC-Auth') === 'invalid')) {
+          ((!isLocalSession(sentToken) && sentToken!==ssoMarker) || res.headers.get('X-AI-NPC-Auth') === 'invalid' || (sentToken===ssoMarker && res.headers.has('X-AIC-Gateway')))) {
         this.onUnauthorized();
       }
       throw new ApiError('Unauthorized', 401);
@@ -93,7 +111,7 @@ class ApiClient {
     const h: HeadersInit = {};
     if (this.token) h['Authorization'] = `Bearer ${this.token}`;
     const sentToken = this.token;
-    const res = await fetch(`${API_BASE}${path}`, { headers: h });
+    const res = await fetch(this.apiBase()+path, { headers: h, ...(this.endpoint ? {credentials:'omit' as const,redirect:'error' as const,referrerPolicy:'no-referrer' as const} : {}) });
     this.checkAuth(res, sentToken);
     if (!res.ok) throw new ApiError(res.statusText, res.status);
     return res.text();

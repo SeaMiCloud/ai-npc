@@ -36,6 +36,7 @@ func init() {
 //   - "full-auto": --sandbox workspace-write + approval_policy=never
 //   - "yolo":      --dangerously-bypass-approvals-and-sandbox
 type Agent struct {
+	index                 sharedIndex
 	workDir               string
 	model                 string
 	reasoningEffort       string
@@ -691,7 +692,7 @@ func (a *Agent) DeleteSession(_ context.Context, sessionID string) error {
 	return os.Remove(path)
 }
 
-func (a *Agent) Stop() error { return nil }
+func (a *Agent) Stop() error { a.index.stop(); return nil }
 
 // SetMode changes the approval mode for future sessions.
 func (a *Agent) SetMode(mode string) {

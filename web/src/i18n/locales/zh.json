@@ -73,6 +73,9 @@
     "navigation": "导航菜单"
   },
   "dashboard": {
+    "gridLayout": "卡片布局",
+    "listLayout": "列表布局",
+    "syncHistory": "正在加载历史会话…",
     "recentMore": "更多",
     "recentPartial": "部分会话暂时无法刷新。",
     "title": "概览",
@@ -250,6 +253,9 @@
     "noAdapters": "暂无桥接适配器"
   },
   "npc": {
+    "ssoFailed": "暂时无法完成单点登录，请确认电脑在线后重试。",
+    "ssoLogoutFailed": "退出未完成，请检查网络并重试。",
+    "manageGateway": "管理网关账号",
     "noAccount": "还没有账号？",
     "registerNow": "立即注册",
     "boundLogin": "请使用已绑定这台设备的手机号或邮箱登录。",
@@ -320,6 +326,19 @@
     "rawConfig": "原始配置"
   },
   "login": {
+    "byToken": "Token 登录",
+    "bridgeHint": "输入桥接服务的 HTTPS 地址和 AI-NPC 管理 Token。",
+    "invalidServer": "请填写 HTTPS 服务地址，可包含端口，不要附加路径、账号或查询参数。",
+    "unreachable": "无法连接，请检查服务地址、证书和跨域设置。",
+    "savedToken": "已保存，留空使用原 Token",
+    "rememberToken": "在此设备上记住 Token",
+    "noVault": "无法安全保存，请取消勾选后重试。",
+    "method": "登录方式",
+    "switch": "切换或修改登录方式",
+    "forget": "清除本机保存的信息",
+    "protected": "已保存在此设备 · 退出时清除",
+    "thisSession": "仅本次登录",
+    "localAccess": "本机授权",
     "title": "AI-NPC 管理后台",
     "subtitle": "连接到您的 AI-NPC 实例",
     "token": "API 令牌",

@@ -1,3 +1,5 @@
+import BridgeLogin from './BridgeLogin';
+import {bridgeApp, rememberAccount, savedAccount, lastMode, serviceOrigin, validateBridge, saveBridge} from '@/profiles';
 import {AccountInput, useAccountInput} from '@/components/AccountInput';
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -38,6 +40,11 @@ function RegistrationPrompt({ host }: { host?: string }) {
 }
 
 export default function Login({ mobile = false }: { mobile?: boolean }) {
+  if (bridgeApp) return <BridgeLogin />;
+  return <ConsoleLogin mobile={mobile}/>;
+}
+
+function ConsoleLogin({mobile}:{mobile:boolean}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -63,6 +70,11 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
       if (!active) return;
       setAccountHost(data.account_host);
       setMode(data.mode);
+      if (data.mode==='account') {
+        const type=lastMode()==='email'?'email':'phone';
+        input.setType(type);
+        input.reset(savedAccount(type));
+      }
       if (data.mode==='account' || !initialToken) return;
       setLoading(true);
       try {
@@ -100,6 +112,7 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
       setError('');
       try {
         const {session}=await api.post<{session:string}>('/auth/login',{account:account.trim(),code});
+        try {rememberAccount(input.type,account);} catch { /* storage is optional */ }
         loginStore(session);
         navigate('/', {replace:true});
       } catch { setError(t('npc.verifyFailed')); }
@@ -110,9 +123,16 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
     setLoading(true);
     setError('');
     try {
-      api.setToken(token.trim());
-      await getStatus();
-      loginStore(token.trim(), mobile ? undefined : serverUrl.trim());
+      if (serverUrl.trim()) {
+        const origin=serviceOrigin(serverUrl);
+        await validateBridge(origin,token.trim());
+        await saveBridge(origin,token.trim(),false);
+        loginStore(token.trim(),origin);
+      } else {
+        api.setToken(token.trim());
+        await getStatus();
+        loginStore(token.trim());
+      }
       navigate(mode==='setup' && !mobile ? '/system' : '/', { replace: mobile });
     } catch {
       setError(t('login.invalidToken'));
@@ -129,15 +149,17 @@ export default function Login({ mobile = false }: { mobile?: boolean }) {
         {mode==='failed' && <button className="mt-5" onClick={()=>location.reload()}>{t('npc.refresh')} ↻</button>}
         {mode==='account' && <form className="mt-5 space-y-4 text-sm" onSubmit={handleSubmit}>
           <p className="text-gray-600 dark:text-gray-300">{t('npc.boundLogin')}</p>
-          <AccountInput input={input} disabled={sending || loading} onSend={sendCode} onEdit={()=>setError('')} />
+          <AccountInput input={input} disabled={sending || loading} onSend={sendCode} onEdit={()=>setError('')} onTypeChange={type=>input.reset(savedAccount(type))} />
           {error && <p role="alert" className="text-red-500">{error}</p>}
           <button type="submit" className="w-full py-3 rounded-xl bg-accent text-black font-semibold disabled:opacity-50" disabled={sending || loading || !input.valid || code.length!==6}>{t('npc.login')}</button>
           <RegistrationPrompt host={accountHost} />
+          {gatewayBase && <a className="block text-center text-sm text-gray-500 underline" href="/?manage=1">{t('npc.manageGateway')}</a>}
         </form>}
       </div>
     </main>;
   }
 
+  if (mobile && mode==='bridge') return <BridgeLogin />;
   if (mobile) {
     return (
       <div className="flex min-h-screen flex-col bg-gray-50 dark:bg-gray-950">

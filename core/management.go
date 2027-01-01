@@ -261,6 +261,7 @@ func (m *ManagementServer) buildHandler(mux *http.ServeMux) http.Handler {
 	// System
 	mux.HandleFunc(prefix+"/status", m.wrap(m.handleStatus))
 	mux.HandleFunc(prefix+"/auth/mode", m.consoleMode)
+	mux.HandleFunc(prefix+"/auth/sso", m.gatewayLogin)
 	mux.HandleFunc(prefix+"/auth/local/prepare", m.localLogin)
 	mux.HandleFunc(prefix+"/auth/local/exchange", m.localLogin)
 	mux.HandleFunc(prefix+"/auth/code", m.consoleLogin)
@@ -374,9 +375,57 @@ func (m *ManagementServer) withStaticFallback(apiMux *http.ServeMux) http.Handle
 
 // ── Auth & Middleware ──────────────────────────────────────────
 
+// The portal WebView talks directly to the configured bridge service. Only
+// an explicit bearer request from the configured portal gets the default
+// cross-origin policy. Existing administrator CORS overrides take precedence.
+func (m *ManagementServer) appBridgeOrigin(r *http.Request) bool {
+	if m.npc == nil || m.token == "" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	m.npc.mu.Lock()
+	s := m.npc.settings
+	m.npc.mu.Unlock()
+	if s.Account {
+		return false
+	}
+	trusted := origin == "https://"+s.accountHost()
+	if len(m.corsOrigins) > 0 {
+		trusted = false
+		for _, allowed := range m.corsOrigins {
+			if origin == allowed && strings.HasPrefix(origin, "https://") {
+				trusted = true
+				break
+			}
+		}
+	}
+	if !trusted {
+		return false
+	}
+	if r.Method == http.MethodOptions {
+		for _, header := range strings.Split(r.Header.Get("Access-Control-Request-Headers"), ",") {
+			if strings.EqualFold(strings.TrimSpace(header), "Authorization") {
+				return true
+			}
+		}
+		return false
+	}
+	return strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
 func (m *ManagementServer) wrap(handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		m.setCORS(w, r)
+		if len(m.corsOrigins) == 0 && m.appBridgeOrigin(r) {
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Max-Age", "600")
+		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -391,6 +440,9 @@ func (m *ManagementServer) wrap(handler http.HandlerFunc) http.HandlerFunc {
 }
 
 func (m *ManagementServer) authenticate(r *http.Request) bool {
+	if r.Header.Get("Authorization") == gatewayAuthorization {
+		return m.npc != nil && m.npc.validGatewaySession(r)
+	}
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer "+localConsolePrefix) {
 		return m.directConsole(r) && m.local.valid(strings.TrimPrefix(auth, "Bearer "))
 	}
@@ -644,6 +696,12 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 
 	projects := make([]map[string]any, 0, len(engines))
 	includeDisabled := r.URL.Query().Get("include_disabled") == "1"
+	preview := r.URL.Query().Get("preview") == "1"
+	var recent recentSessionSnapshot
+	if preview {
+		recent = m.refreshRecentSessions(r.Context())
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	for name, e := range engines {
 		enabled := e.ApplicationEnabled()
 		if !enabled && !includeDisabled {
@@ -655,8 +713,19 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 		}
 
 		sessCount := len(e.sessions.AllSessions())
-		desktop, _ := m.desktopRows(r.Context(), e)
-		sessCount += len(desktop)
+		var latest *recentSession
+		if preview {
+			rows := recent.sources[name]
+			sessCount = len(rows)
+			for i := range rows {
+				if latest == nil || rows[i].Busy && !latest.Busy || rows[i].Busy == latest.Busy && rows[i].UpdatedAt.After(latest.UpdatedAt) {
+					latest = &rows[i]
+				}
+			}
+		} else if r.URL.Query().Get("light") != "1" {
+			desktop, _ := m.desktopRows(r.Context(), e)
+			sessCount += len(desktop)
+		}
 
 		hbEnabled := false
 		if m.heartbeatScheduler != nil {
@@ -666,7 +735,7 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 		}
 
 		provider, external := e.agent.(ExternalSessionProvider)
-		projects = append(projects, map[string]any{
+		project := map[string]any{
 			"application_enabled": enabled,
 			"external_sessions":   external && provider.ExternalSessionsEnabled(),
 			"name":                name,
@@ -674,7 +743,15 @@ func (m *ManagementServer) handleProjects(w http.ResponseWriter, r *http.Request
 			"platforms":           platNames,
 			"sessions_count":      sessCount,
 			"heartbeat_enabled":   hbEnabled,
-		})
+		}
+		if preview {
+			project["latest_session"] = latest
+		}
+		projects = append(projects, project)
+	}
+	if preview {
+		sessionJSON(w, r, map[string]any{"projects": projects, "refreshing": recent.refreshing, "partial": recent.partial})
+		return
 	}
 	mgmtJSON(w, http.StatusOK, map[string]any{"projects": projects})
 }
@@ -787,8 +864,10 @@ func (m *ManagementServer) handleProjectDetail(w http.ResponseWriter, r *http.Re
 
 		allSessions := e.sessions.AllSessions()
 		sessCount := len(allSessions)
-		desktop, _ := m.desktopRows(r.Context(), e)
-		sessCount += len(desktop)
+		if r.URL.Query().Get("light") != "1" {
+			desktop, _ := m.desktopRows(r.Context(), e)
+			sessCount += len(desktop)
+		}
 
 		e.interactiveMu.Lock()
 		keys := make([]string, 0, len(e.interactiveStates))

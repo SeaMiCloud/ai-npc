@@ -86,3 +86,36 @@ func TestManagementRecentSessionsPagesAndCompression(t *testing.T) {
 	}
 	read("?cursor=expired.6", "", http.StatusGone, false)
 }
+
+func TestRecentFallbackPreservesFreshActivity(t *testing.T) {
+	saved := []recentSession{{ID: "one"}, {ID: "two", Busy: true}}
+	got := mergeRecentFallback([]recentSession{{ID: "one", Busy: true}}, saved)
+	if len(got) != 2 || !got[0].Busy || got[1].Busy || !got[1].StatusUnknown || !saved[1].Busy {
+		t.Fatal("stale entries replaced live results")
+	}
+}
+
+func TestProjectPreviewAndExpandedRecentPage(t *testing.T) {
+	m, _, engine := testManagementServer(t, "tok")
+	a := &recentTestAgent{}
+	engine.agent = a
+	h := m.buildHandler(http.NewServeMux())
+	get := func(path string) string {
+		r := httptest.NewRequest("GET", "/api/v1/"+path, nil)
+		r.Header.Set("Authorization", "Bearer tok")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("status %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	first := get("projects?preview=1")
+	if !strings.Contains(first, `"latest_session":{`) || !strings.Contains(first, `"sessions_count":9`) || !strings.Contains(first, `"busy":true`) {
+		t.Fatalf("bad preview: %s", first)
+	}
+	var resp struct{ Data recentSessionPage }
+	if json.Unmarshal([]byte(get("recent-sessions?limit=12")), &resp) != nil || len(resp.Data.Sessions) != 9 || a.calls != 2 {
+		t.Fatal("expanded refresh did not share preview snapshot")
+	}
+}

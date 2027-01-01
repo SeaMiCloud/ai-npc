@@ -1,4 +1,3 @@
-import { gatewayBase } from '@/gateway';
 import { useEffect, useRef, useCallback, useState } from 'react';
 import api from '@/api/client';
 
@@ -91,8 +90,7 @@ export function useBridgeSocket({ bridgeCfg, platformName = 'web', sessionKey, p
       crypto.getRandomValues(new Uint32Array(4)),
       value => value.toString(16).padStart(8, '0'),
     ).join('');
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}${gatewayBase}${path}`;
+    const wsUrl = api.socketUrl(path);
 
     let ws: WebSocket | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;

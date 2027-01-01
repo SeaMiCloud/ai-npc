@@ -1,4 +1,4 @@
-import { gatewayBase } from '@/gateway';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -14,7 +14,7 @@ import {
 } from '@/api/projects';
 import { listProviders, addProvider, removeProvider, activateProvider, type Provider, listGlobalProviders, type GlobalProvider, saveProviderRefs } from '@/api/providers';
 import { getHeartbeat, pauseHeartbeat, resumeHeartbeat, triggerHeartbeat, setHeartbeatInterval, type HeartbeatStatus } from '@/api/heartbeat';
-import { restartSystem } from '@/api/status';
+import { restartSystem, getStatus } from '@/api/status';
 import { formatTime, cn } from '@/lib/utils';
 import PlatformSetupQR from './PlatformSetupQR';
 import ApplicationConnection from './ApplicationConnection';
@@ -158,8 +158,7 @@ export default function ProjectDetail({ mobile = false }: { mobile?: boolean }) 
     new Promise<void>((resolve) => {
       const start = Date.now();
       const poll = () => {
-        fetch(gatewayBase + '/api/v1/status')
-          .then((r) => { if (r.ok) resolve(); else throw new Error(); })
+        getStatus().then(() => resolve())
           .catch(() => {
             if (Date.now() - start > maxMs) { resolve(); return; }
             setTimeout(poll, 500);

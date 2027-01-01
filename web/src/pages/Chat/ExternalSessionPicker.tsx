@@ -30,6 +30,8 @@ export default function ExternalSessionPicker({ project, selected, onSelect, onC
   const [projects, setProjects] = useState<ExternalProject[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [request, setRequest] = useState<{ cursor?: string }>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [partial, setPartial] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selecting, setSelecting] = useState('');
   const [error, setError] = useState('');
@@ -56,23 +58,38 @@ export default function ExternalSessionPicker({ project, selected, onSelect, onC
     let active = true;
     setLoading(true);
     setError('');
-    void (async () => {
-      let cursor = request.cursor;
-      for await (const page of externalPages(project, cursor)) {
-        if (!active) return;
-        const first = !cursor;
-        setSessions(previous => [...new Map([
-          ...(first ? [] : previous), ...page.sessions,
-        ].map(thread => [thread.id, thread])).values()]);
-        if (first) setProjects(page.projects ?? []);
-        cursor = page.next_cursor;
-        setCursor(cursor);
-      }
-      if (active) setCursor(undefined);
-    })().catch((failure: Error) => {
-      if (active) setError(failure.message || t('chat.sessionActionFailed'));
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    let timer: number;
+    const load = async (cursor?:string) => {
+      if (!active) return;
+      let refresh = false;
+      try {
+        for await (const page of externalPages(project, cursor)) {
+          if (!active) return;
+          const first = !cursor;
+          setSessions(previous => [...new Map([
+            ...(first ? [] : previous), ...page.sessions,
+          ].map(thread => [thread.id, thread])).values()]);
+          if (first) {
+            setProjects(page.projects ?? []);
+            setRefreshing(!!page.refreshing);
+            setPartial(!!page.partial);
+            refresh=!!page.refreshing || !!page.partial;
+          }
+          cursor = page.next_cursor;
+          setCursor(cursor);
+        }
+        if (active) setCursor(undefined);
+      } catch (failure) {
+        if (active) setError(failure instanceof Error ? failure.message : t('chat.sessionActionFailed'));
+        return;
+      } finally { if (active) setLoading(false); }
+      if (active) timer=window.setTimeout(() => {
+        if (!document.hidden && !creatingRef.current) void load();
+        else if (active) timer=window.setTimeout(() => void load(),10000);
+      },refresh ? 3000 : 10000);
+    };
+    void load(request.cursor);
+    return () => { active = false;clearTimeout(timer); };
   }, [project, request, t]);
 
   const groups = useMemo(() => groupExternalSessions(projects, sessions, query), [projects, sessions, query]);
@@ -151,7 +168,9 @@ export default function ExternalSessionPicker({ project, selected, onSelect, onC
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
           {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
-          {!loading && !error && groups.length === 0 && <p className="p-3 text-sm text-gray-500">{t('chat.noMatchingThreads')}</p>}
+          {refreshing && <p role="status" className="p-2 text-xs text-gray-500">{t('dashboard.syncHistory')}</p>}
+          {partial && <p role="status" className="p-2 text-xs text-amber-600">{t('dashboard.recentPartial')}</p>}
+          {!loading && !refreshing && !error && groups.length === 0 && <p className="p-3 text-sm text-gray-500">{t('chat.noMatchingThreads')}</p>}
           {groups.map(group => {
             const selectedItem = group.sessions.find(item => item.id === selected);
             const busy = group.sessions.some(item => item.busy);

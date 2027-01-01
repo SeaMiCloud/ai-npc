@@ -73,6 +73,9 @@
     "navigation": "導覽選單"
   },
   "dashboard": {
+    "gridLayout": "卡片配置",
+    "listLayout": "列表配置",
+    "syncHistory": "正在載入歷史會話…",
     "recentMore": "更多",
     "recentPartial": "部分會話暫時無法重新整理。",
     "title": "總覽",
@@ -250,6 +253,9 @@
     "noAdapters": "尚無橋接介接器"
   },
   "npc": {
+    "ssoFailed": "暫時無法完成單一登入，請確認電腦在線後重試。",
+    "ssoLogoutFailed": "登出未完成，請檢查網路後重試。",
+    "manageGateway": "管理閘道帳號",
     "noAccount": "還沒有帳號？",
     "registerNow": "立即註冊",
     "boundLogin": "請使用已綁定這台裝置的手機號碼或電子郵件登入。",
@@ -320,6 +326,19 @@
     "rawConfig": "原始設定"
   },
   "login": {
+    "byToken": "Token 登入",
+    "bridgeHint": "請輸入橋接服務的 HTTPS 位址和 AI-NPC 管理 Token。",
+    "invalidServer": "請填寫 HTTPS 服務位址，可包含連接埠，不要附加路徑或查詢參數。",
+    "unreachable": "無法連線，請檢查位址、憑證和跨來源設定。",
+    "savedToken": "已儲存，留空使用原 Token",
+    "rememberToken": "在此裝置記住 Token",
+    "noVault": "無法安全儲存，請取消勾選後重試。",
+    "method": "登入方式",
+    "switch": "切換或修改登入方式",
+    "forget": "清除此裝置儲存的資訊",
+    "protected": "已儲存 · 登出時清除",
+    "thisSession": "僅本次登入",
+    "localAccess": "本機授權",
     "title": "AI-NPC 管理後台",
     "subtitle": "連線至您的 AI-NPC 執行個體",
     "token": "API 權杖",

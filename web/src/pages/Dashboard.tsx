@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
-  Activity, Server, Layers, MessageSquare, Clock, ChevronRight,
+  Activity, Server, Layers, MessageSquare, Clock, ChevronRight, LayoutGrid, List,
 } from 'lucide-react';
 import { StatCard, Badge, Button, EmptyState } from '@/components/ui';
 import { getStatus, type SystemStatus } from '@/api/status';
@@ -26,6 +26,11 @@ export default function Dashboard({ mobile = false }: { mobile?: boolean }) {
   const fetching = useRef(false);
   const cached = useRef(new Map<string, RecentSession[]>());
   const mobileSessions = useMobileRecentSessions(mobile);
+  const [listView, setListView] = useState(() => localStorage.getItem('npc.recent.layout') === 'list');
+  const chooseLayout = (list:boolean) => {
+    setListView(list);
+    localStorage.setItem('npc.recent.layout', list ? 'list' : 'grid');
+  };
 
   const fetchData = useCallback(async () => {
     if (fetching.current) return;
@@ -33,7 +38,7 @@ export default function Dashboard({ mobile = false }: { mobile?: boolean }) {
     try {
       setLoading(true);
       setError('');
-      const [s, p] = await Promise.all([getStatus(), listProjects()]);
+      const [s, p] = await Promise.all([getStatus(), listProjects(false, mobile)]);
       setStatus(s);
       const projs = p.projects || [];
       setProjects(projs);
@@ -52,7 +57,7 @@ export default function Dashboard({ mobile = false }: { mobile?: boolean }) {
             for (const thread of page.sessions) threads.set(thread.id, {
             project: project.name, id: thread.id, name: thread.name,
             updated_at: thread.updated_at ? new Date(thread.updated_at * 1000).toISOString() : '',
-            active: false, live: false, busy: thread.busy, last_message: null,
+            active: false, live: false, busy: thread.busy, status_unknown:thread.status_unknown, last_message: null,
             });
             if (!cached.current.has(project.name) && threads.size) {
               cached.current.set(project.name,[...threads.values()]);
@@ -163,13 +168,25 @@ export default function Dashboard({ mobile = false }: { mobile?: boolean }) {
             <MessageSquare size={14} className="text-gray-400" />
             {t('dashboard.recentSessions')}
           </h3>
+          <div className="flex items-center gap-2">
+           <div role="group" aria-label={t('dashboard.recentSessions')} className="flex rounded-lg p-0.5 bg-gray-100 dark:bg-white/5">
+            {[false,true].map(list=>{
+              const Icon=list ? List : LayoutGrid;
+              const label=t(list ? 'dashboard.listLayout' : 'dashboard.gridLayout');
+              return <button key={label} type="button" aria-label={label} title={label} aria-pressed={listView===list}
+                className={'grid size-9 place-items-center rounded-md '+(listView===list ? 'bg-white text-emerald-700 shadow-sm dark:bg-gray-800 dark:text-accent' : 'text-gray-500 dark:text-gray-400')}
+                onClick={()=>chooseLayout(list)}><Icon size={17} /></button>;
+            })}
+           </div>
           <Link to="/chat" className="text-xs text-accent hover:underline flex items-center gap-0.5">
             {t('common.viewAll')} <ChevronRight size={12} />
           </Link>
+          </div>
         </div>
         {sessionError && <p role="alert" className="text-xs text-amber-600">{sessionError}</p>}
         {mobile && mobileSessions.partial && <p role="status" className="text-xs text-amber-600">{t('dashboard.recentPartial')}</p>}
-        {sessionsLoading && !rows.length ? (
+        {mobile && mobileSessions.refreshing && rows.length>0 && <p className="mb-2 text-xs text-gray-500" role="status">{t('dashboard.syncHistory')}</p>}
+        {(sessionsLoading || (mobile && mobileSessions.refreshing)) && !rows.length ? (
           <div className="rounded-xl border border-gray-200/80 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] p-8">
             <p className="text-xs text-gray-400 text-center">{t('sessions.loading')}</p>
           </div>
@@ -178,32 +195,35 @@ export default function Dashboard({ mobile = false }: { mobile?: boolean }) {
             <p className="text-xs text-gray-400 text-center">{t('sessions.noSessions')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className={listView ? 'divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-white/10 dark:divide-white/10 dark:bg-white/[0.02]' : 'grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3'}>
             {rows.map((sess) => (
               <Link
                 key={`${sess.project}-${sess.id}`}
                 to={`/chat/${encodeURIComponent(sess.project)}/${encodeURIComponent(sess.id)}`}
-                className="block p-4 rounded-xl border border-gray-200/80 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] hover:border-accent/40 hover:shadow-md hover:shadow-accent/5 transition-all"
+                className={listView ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3.5 py-3 hover:bg-gray-50 dark:hover:bg-white/5' :
+                  'block min-w-0 p-4 rounded-xl border border-gray-200/80 dark:border-white/[0.06] bg-white dark:bg-white/[0.02] hover:border-accent/40 hover:shadow-md hover:shadow-accent/5 transition-all'}
               >
-                <div className="flex items-center gap-2.5 mb-3">
-                  <div className={`w-2 h-2 rounded-full shrink-0 ${sess.active ? 'bg-green-400' : 'bg-gray-300 dark:bg-gray-600'}`} />
-                  <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                <div className={'flex items-center gap-2.5 min-w-0 '+(listView?'':'mb-3')}>
+                  <div className={`w-2 h-2 rounded-full shrink-0 ${sess.busy ? 'bg-sky-400 animate-pulse' : sess.status_unknown ? 'bg-amber-500' : sess.active || sess.live ? 'bg-green-400' : 'bg-gray-300 dark:bg-gray-600'}`} />
+                  <p title={sess.name} className={'text-sm font-medium text-gray-900 dark:text-white ' + (listView ? 'line-clamp-2 break-words' : 'truncate')}>
                     {sess.name || sess.id}
                   </p>
                 </div>
-                <div className="mb-2 flex flex-wrap gap-1">
+                <div className={listView?'contents':'mb-2 flex flex-wrap gap-1'}>
+                  <div className={listView?'col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 pl-4':'contents'}>
                   <Badge className="text-xs">{sess.project}</Badge>
                   {sess.desktop_project && <span title={sess.desktop_project} className="truncate max-w-full text-xs text-gray-500 dark:text-gray-400">{sess.desktop_project}</span>}
-                  <Badge variant={sess.busy ? 'info' : sess.active || sess.live ? 'success' : 'default'} className="text-xs">
+                  </div>
+                  <Badge variant={sess.busy ? 'info' : sess.active || sess.live ? 'success' : 'default'} className={listView?'col-start-2 row-start-1 justify-self-end text-xs':'text-xs'}>
                     {sess.busy ? t('chat.turnRunning') : sess.status_unknown ? t('chat.turnUnknown') : sess.active || sess.live ? t('sessions.active') : t('chat.turnIdle', { defaultValue: 'Idle' })}
                   </Badge>
                 </div>
-                {sess.last_message && (
+                {!listView && sess.last_message && (
                   <p className="text-xs text-gray-400 truncate mb-2">
                     {sess.last_message.content.slice(0, 60)}
                   </p>
                 )}
-                <div className="flex items-center gap-1 text-xs text-gray-400">
+                <div className={'flex items-center gap-1 text-xs text-gray-400 '+(listView?'col-start-2 row-start-2 justify-self-end':'')}>
                   <Clock size={10} />
                   {sess.updated_at ? formatTime(sess.updated_at) : "—"}
                 </div>

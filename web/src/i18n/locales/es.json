@@ -73,6 +73,9 @@
     "navigation": "Navegación"
   },
   "dashboard": {
+    "gridLayout": "Tarjetas",
+    "listLayout": "Lista",
+    "syncHistory": "Cargando historial…",
     "recentMore": "Más",
     "recentPartial": "No se pudieron actualizar algunas sesiones.",
     "title": "Panel",
@@ -250,6 +253,9 @@
     "noAdapters": "No hay adaptadores de puente"
   },
   "npc": {
+    "ssoFailed": "Comprueba que el equipo esté conectado y vuelve a iniciar sesión.",
+    "ssoLogoutFailed": "No se pudo cerrar la sesión. Comprueba la conexión e inténtalo de nuevo.",
+    "manageGateway": "Administrar cuenta de la puerta de enlace",
     "noAccount": "¿No tienes cuenta?",
     "registerNow": "Regístrate",
     "boundLogin": "Inicia sesión con el teléfono o correo vinculado a este dispositivo.",
@@ -320,6 +326,19 @@
     "rawConfig": "Config. sin procesar"
   },
   "login": {
+    "byToken": "Token",
+    "bridgeHint": "Introduce la URL HTTPS del puente y el token de administración de AI-NPC.",
+    "invalidServer": "Usa HTTPS con puerto opcional, sin ruta ni parámetros.",
+    "unreachable": "Revisa el servidor, certificado y permisos de origen.",
+    "savedToken": "En blanco para usar el token guardado",
+    "rememberToken": "Recordar token en este dispositivo",
+    "noVault": "No se pudo guardar de forma segura. Desmarca la opción y reintenta.",
+    "method": "Acceso",
+    "switch": "Cambiar servidor o acceso",
+    "forget": "Olvidar datos guardados",
+    "protected": "Guardado hasta cerrar sesión",
+    "thisSession": "Solo esta sesión",
+    "localAccess": "Acceso local",
     "title": "AI-NPC Admin",
     "subtitle": "Conéctese a su instancia de AI-NPC",
     "token": "Token de API",
